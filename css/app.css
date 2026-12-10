@@ -517,3 +517,6 @@ details.tips summary { color: var(--muted); font-weight: 700; font-size: .9rem; 
 .grp { padding: 10px 0; border-top: 1px solid var(--line); }
 .grp h3 { margin: 0 0 8px; font-size: 1rem; }
 button.big-tile, button.tile { border: none; cursor: pointer; }
+
+details.move { margin-top: 10px; }
+details.move summary { color: var(--muted); font-size: .9rem; font-weight: 700; cursor: pointer; min-height: 32px; }

@@ -67,3 +67,29 @@ export async function undoToday(ex) {
 }
 
 export async function allLogs() { return (await getAll('logs')).sort((a, b) => b.ts - a.ts); }
+
+// 장소 옮기기: 잘못된 장소에 넣었을 때 그 장소의 운동·기구·기록을 다른 장소로 한 번에 옮긴다.
+// 되돌리기용으로 옮기기 전 상태를 돌려준다.
+export async function movePlace(from, to) {
+  const exs = (await getAll('exercises')).filter((e) => e.place === from);
+  const logs = (await getAll('logs')).filter((l) => l.place === from);
+  const g = await gymSettings();
+  const backup = { from, to, exIds: exs.map((e) => e.id), logIds: logs.map((l) => l.id), equipFrom: [...(g.equip[from] || [])], equipTo: [...(g.equip[to] || [])] };
+  for (const e of exs) await put('exercises', { ...e, place: to });
+  for (const l of logs) await put('logs', { ...l, place: to });
+  const merged = [...backup.equipTo];
+  for (const n of backup.equipFrom) if (!merged.some((x) => sameKey(x) === sameKey(n))) merged.push(n);
+  g.equip = { ...g.equip, [to]: merged, [from]: [] };
+  await saveGym(g);
+  return { backup, n: exs.length, eq: backup.equipFrom.length };
+}
+
+export async function undoMove(b) {
+  const exs = await getAll('exercises');
+  for (const e of exs) if (b.exIds.includes(e.id)) await put('exercises', { ...e, place: b.from });
+  const logs = await getAll('logs');
+  for (const l of logs) if (b.logIds.includes(l.id)) await put('logs', { ...l, place: b.from });
+  const g = await gymSettings();
+  g.equip = { ...g.equip, [b.from]: b.equipFrom, [b.to]: b.equipTo };
+  await saveGym(g);
+}

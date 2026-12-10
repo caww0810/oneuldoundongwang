@@ -1,10 +1,10 @@
 // 내 운동 장소: 장소별 기구 목록(사진 인식이 여기에 쌓음, 직접 더하고 빼기) + 새 운동 기본 목표.
-import { h, fill, section } from '../ui.js';
+import { h, fill, section, toast } from '../ui.js';
 import { t } from '../i18n/index.js';
 import { PLACES } from '../defaults.js';
-import { gymSettings, saveGym, exercisesAt } from '../exercises.js';
+import { gymSettings, saveGym, exercisesAt, movePlace, undoMove } from '../exercises.js';
 
-export async function render() {
+export async function render({ rerender } = {}) {
   const g = await gymSettings();
   const counts = {};
   for (const p of PLACES) counts[p.id] = (await exercisesAt(p.id)).length;
@@ -24,8 +24,25 @@ export async function render() {
       h('div', { class: 'chips' }, list.length ? list.map((v, i) => h('span', { class: 'chip' }, v,
         h('button', { class: 'chip-x', 'aria-label': v, onclick: async () => { g.equip = { ...g.equip, [p.id]: list.filter((_, j) => j !== i) }; await saveGym(g); drawEquip(); } }, '×')))
         : h('span', { class: 'hint' }, t('gym.equipNone'))),
-      h('div', { class: 'row' }, input, h('button', { class: 'btn', onclick: add }, t('gym.addBtn'))));
+      h('div', { class: 'row' }, input, h('button', { class: 'btn', onclick: add }, t('gym.addBtn'))),
+      counts[p.id] || list.length ? moveRow(p) : null);
   }));
+
+  // 다른 장소로 모두 옮기기 (잘못 넣었을 때). 한 번 더 눌러야 옮기고, 5초 안에 되돌릴 수 있다.
+  const moveRow = (p) => {
+    const others = PLACES.filter((x) => x.id !== p.id);
+    const sel = h('select', { class: 'input' }, others.map((x) => h('option', { value: x.id }, x.name)));
+    let sure = false;
+    const btn = h('button', { class: 'btn ghost', onclick: async () => {
+      const to = PLACES.find((x) => x.id === sel.value);
+      if (!sure) { sure = true; btn.textContent = t('gym.moveSure', { from: p.name, to: to.name }); return; }
+      const r = await movePlace(p.id, to.id);
+      toast(t('gym.moved', { to: to.name, n: r.n, eq: r.eq }), { label: t('gym.undo'), onclick: async () => { await undoMove(r.backup); rerender && rerender(); } });
+      rerender && rerender();
+    } }, t('gym.moveBtn'));
+    return h('details', { class: 'move' }, h('summary', {}, t('gym.moveTitle')),
+      h('p', { class: 'hint' }, t('gym.moveHint', { from: p.name })), h('div', { class: 'row' }, sel, btn));
+  };
   drawEquip();
 
   const stepper = (key, min, max) => {

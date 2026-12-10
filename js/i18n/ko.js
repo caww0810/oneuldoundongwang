@@ -177,6 +177,12 @@ export default {
     equipPh: '예: 랫풀다운 머신',
     exCount: '운동 {n}개',
     addBtn: '추가',
+    moveTitle: '다른 장소로 모두 옮기기',
+    moveHint: '{from}에 잘못 넣었을 때 써요. 운동·기구·기록을 모두 옮겨요.',
+    moveBtn: '옮기기',
+    moveSure: '{from} → {to}, 한 번 더 누르면 옮겨요',
+    moved: '{to}(으)로 운동 {n}개, 기구 {eq}개를 옮겼어요',
+    undo: '되돌리기',
     goalTitle: '새 운동 기본 목표',
     goalHint: '무게 운동을 새로 넣을 때 이 값으로 시작해요. 운동마다 고치기에서 따로 바꿀 수 있어요.',
     goalSaved: '기본 목표를 저장했어요'

@@ -18,7 +18,7 @@ const TABS = [
   { id: 'workout', view: () => workout.render({ rerender: show }) },
   { id: 'add', view: () => add.render({ rerender: show }) },
   { id: 'log', view: () => log.render() },
-  { id: 'gym', view: () => gym.render() }
+  { id: 'gym', view: () => gym.render({ rerender: show }) }
 ];
 const ROUTES = [...TABS, { id: 'settings', view: () => settings.render({ rerender: show }) }];
 
