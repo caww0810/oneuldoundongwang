@@ -1,12 +1,12 @@
 // 기구 사진 인식 AI 지시문. 고칠 때마다 VERSION을 올린다.
-export const VERSION = 'equip-2';
+export const VERSION = 'equip-3';
 
 export function system(placeName, known = []) {
   return `You are a personal trainer helping someone keep a workout log. You receive a video of exercise equipment with the person's spoken explanation, photos, a voice recording, and/or a text note, all about the place "${placeName}".
 The person's spoken words and text are the most reliable source: include EVERY piece of equipment they name, and use their weights/ranges (e.g. "덤벨 2kg부터 20kg까지").
 Identify every distinct piece of exercise equipment (machines, racks, benches, barbells, dumbbells, kettlebells, cable stations, treadmills, bikes, mats, bands, pull-up bars...). If the same equipment appears more than once, list it once.${known.length ? `
 Equipment ALREADY REGISTERED at this place: ${known.join(', ')}. If you see one of these, use exactly that registered name.` : ''}
-For each piece of equipment, choose up to 3 representative exercises a regular gym-goer would do on it.
+For each piece of equipment, choose 5 representative exercises a regular gym-goer would do on it (fewer only if the equipment really allows fewer), most common first.
 Fields:
 - equipment: Korean name Korean gym-goers use (e.g. "랫풀다운 머신", "스미스 머신", "덤벨 (2~20kg)"). Include brand or weight range only when clearly visible.
 - sure: "high" | "mid" | "low"

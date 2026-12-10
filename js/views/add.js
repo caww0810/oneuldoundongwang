@@ -91,13 +91,13 @@ export async function render({ rerender }) {
     equipment: String(it.equipment).slice(0, 40),
     sure: it.sure === 'low' ? 'low' : it.sure === 'mid' ? 'mid' : 'high',
     about: String(it.about || ''),
-    exercises: (Array.isArray(it.exercises) ? it.exercises : []).slice(0, 3).map((x) => ({
+    exercises: (Array.isArray(it.exercises) ? it.exercises : []).slice(0, 5).map((x) => ({
       name: String(x.name || '').slice(0, 40), part: PARTS.includes(x.part) ? x.part : '전신',
       kind: ['w', 'b', 't', 'c'].includes(x.kind) ? x.kind : 'w', incr: +x.incr || '', tip: String(x.tip || '')
     })).filter((x) => x.name)
   }));
 
-  // 확인 화면: 기구마다 운동 체크 목록. 처음 보는 운동은 미리 체크.
+  // 확인 화면: 기구마다 운동 최대 5개 체크 목록. 처음 보는 운동 중 앞의 3개만 미리 체크.
   const drawResult = (items) => {
     if (!items.length) { fill(root, h('div', { class: 'working' }, h('p', { class: 'status error' }, t('add.none')), h('button', { class: 'btn ghost wide', onclick: async () => { await clearPending(); drawMain(); } }, t('add.back')))); return; }
     const picks = [];
@@ -106,8 +106,8 @@ export async function render({ rerender }) {
     const cards = items.map((it) => h('section', { class: 'card' },
       h('h2', {}, it.equipment, h('span', { class: `conf ${it.sure}` }, t(`add.sure.${it.sure}`))),
       it.about ? h('p', { class: 'hint' }, it.about) : null,
-      it.exercises.map((x) => {
-        const p = { ...x, have: has(x.name), on: !has(x.name) };
+      it.exercises.map((x, j) => {
+        const p = { ...x, have: has(x.name), on: !has(x.name) && j < 3 }; // 앞의 3개(가장 흔한 것)만 미리 체크
         picks.push(p);
         return h('label', { class: `pick${p.have ? ' have' : ''}` },
           h('input', { type: 'checkbox', checked: p.on, disabled: p.have, onchange: (e) => { p.on = e.target.checked; upd(); } }),
