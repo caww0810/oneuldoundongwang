@@ -126,7 +126,7 @@ export async function finish(ex, res) {
   const d = today();
   const base = doneToday(ex) && ex.undo ? ex.undo : { target: ex.target, fails: ex.fails || 0, last: ex.last || null, note: ex.note || '', warn: !!ex.warn };
   const nx = nextTarget({ ...ex, target: base.target, fails: base.fails }, res, stepsOf(ex, await gymSettings()));
-  const next = { ...ex, last: { date: d, ...res }, target: nx.t, fails: nx.fails, note: nx.note, warn: !!nx.warn, undo: base };
+  const next = { ...ex, last: { date: d, ...res }, target: nx.t, fails: nx.fails, note: nx.note, warn: !!nx.warn, buy: nx.buy || null, undo: base };
   await put('exercises', next);
   await put('logs', { id: `${ex.id}_${d}`, exId: ex.id, name: ex.name, place: ex.place, part: ex.part, kind: ex.kind, date: d, ts: Date.now(), ...res, note: nx.note });
   return next;
@@ -134,10 +134,28 @@ export async function finish(ex, res) {
 
 export async function undoToday(ex) {
   if (!ex.undo) return ex;
-  const back = { ...ex, target: ex.undo.target, fails: ex.undo.fails, last: ex.undo.last, note: ex.undo.note || '', warn: !!ex.undo.warn, undo: null };
+  const back = { ...ex, buy: null, target: ex.undo.target, fails: ex.undo.fails, last: ex.undo.last, note: ex.undo.note || '', warn: !!ex.undo.warn, undo: null };
   await put('exercises', back);
   await remove('logs', `${ex.id}_${today()}`);
   return back;
+}
+
+// 다음에 살 무게 (D13): 가진 것 중 가장 무거운 무게까지 다 한 운동을 기구별로 모은다.
+// 그 사이 더 무거운 무게를 적어 두었으면 빠진다.
+export async function buyList() {
+  const g = await gymSettings();
+  const out = [];
+  for (const e of await getAll('exercises')) {
+    if (!e.buy || e.kind !== 'w') continue;
+    const steps = stepsOf(e, g);
+    if (steps && steps.some((x) => x >= e.buy)) continue;
+    const eq = linkedEquip(e, g);
+    const base = eq ? baseName(eq) : '';
+    const key = `${e.place}|${sameKey(base)}|${e.buy}`;
+    const f = out.find((x) => x.key === key);
+    if (f) f.exs.push(e.name); else out.push({ key, place: e.place, base, buy: e.buy, exs: [e.name] });
+  }
+  return out;
 }
 
 export async function allLogs() { return (await getAll('logs')).sort((a, b) => b.ts - a.ts); }

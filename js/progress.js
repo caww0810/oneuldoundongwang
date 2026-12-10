@@ -20,6 +20,12 @@ export function stepUp(w, inc, steps) {
   if (steps && steps.length) { const up = steps.find((x) => x > w); return up == null ? null : up; }
   return r2(w + inc);
 }
+// 가장 무거운 무게까지 다 했을 때 다음에 살 무게: 가진 무게 사이 간격만큼 더 (D13)
+export function nextBuy(w, steps, inc) {
+  const s = (steps || []).filter((x) => x <= w);
+  const gap = s.length >= 2 ? s[s.length - 1] - s[s.length - 2] : (+inc || 2);
+  return r2(w + (gap > 0 ? gap : 2));
+}
 export function stepDown(w, inc, steps) {
   if (steps && steps.length) { const down = [...steps].reverse().find((x) => x < w); return down == null ? w : down; }
   return Math.max(0, r2(w - inc));
@@ -31,7 +37,7 @@ export function nextTarget(ex, res, steps) {
     const r = res.reps, lo = ex.rMin, hi = ex.rMax;
     if (r.length >= n && r.every((x) => x >= hi)) {
       const w2 = stepUp(res.w, inc, steps);
-      if (w2 == null) return { t: { w: res.w, reps: fillN(n, hi) }, fails: 0, note: t('progress.top', { hi, w: res.w }) };
+      if (w2 == null) { const buy = nextBuy(res.w, steps, inc); return { t: { w: res.w, reps: fillN(n, hi) }, fails: 0, note: t('progress.top', { hi, w: res.w, buy }), buy }; }
       return { t: { w: w2, reps: fillN(n, lo) }, fails: 0, note: t('progress.up', { hi, w: w2, lo }), up: true };
     }
     const nx = Array.from({ length: n }, (_, i) => Math.min(hi, Math.max(lo, (r[i] || 0) + 1)));

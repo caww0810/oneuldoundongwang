@@ -3,7 +3,13 @@ import { h, fill, section, toast } from '../ui.js';
 import { t } from '../i18n/index.js';
 import { sameKey } from '../names.js';
 import { PLACES } from '../defaults.js';
-import { gymSettings, saveGym, exercisesAt, movePlace, undoMove, parseWeights, equipWeights, splitEquip } from '../exercises.js';
+import { gymSettings, saveGym, exercisesAt, movePlace, undoMove, parseWeights, equipWeights, splitEquip, buyList, allLogs, stepsOf } from '../exercises.js';
+import { fmt } from '../progress.js';
+import { today } from '../date.js';
+import { analyze } from '../ai/index.js';
+import * as buyPrompt from '../prompts/buy.js';
+import { workingPanel } from './working.js';
+import { aiErrorBox } from './aierror.js';
 
 export async function render({ rerender } = {}) {
   const g = await gymSettings();
@@ -90,8 +96,69 @@ export async function render({ rerender } = {}) {
   const draw = () => { s1.val.textContent = `${g.sets}세트`; s2.val.textContent = `${g.rMin}회`; s3.val.textContent = `${g.rMax}회`; };
   draw();
 
+  // 다음에 살 기구 (D13): 가장 무거운 무게까지 다 한 운동은 바로 알려 주고, AI에게 더 물어볼 수 있다.
+  const buyBox = h('div', {});
+  const placeName = (id) => (PLACES.find((x) => x.id === id) || {}).name || '';
+  const markBought = (pid, name) => async (ev) => {
+    const cur = g.equip[pid] || [];
+    const out = [...cur];
+    for (const x of splitEquip(name)) if (!out.some((y) => sameKey(y) === sameKey(x))) out.push(x);
+    g.equip = { ...g.equip, [pid]: out };
+    await saveGym(g);
+    ev.target.replaceWith(h('span', { class: 'hint' }, t('gym.buyAdded')));
+    drawEquip();
+  };
+  const drawBuy = async () => {
+    const list = await buyList();
+    fill(buyBox,
+      list.length ? list.map((b) => {
+        const name = `${b.base || '기구'} ${b.buy}kg`;
+        return h('div', { class: 'rec-item' }, h('strong', {}, name), h('p', { class: 'hint' }, `${placeName(b.place)} · ${t('gym.buyFor', { list: b.exs.join(', ') })}`),
+          b.base ? h('button', { class: 'btn small', onclick: markBought(b.place, name) }, t('gym.buyBought')) : null);
+      }) : h('p', { class: 'hint' }, t('gym.buyNone')),
+      h('button', { class: 'btn wide', onclick: aiBuy }, t('gym.buyAi')));
+  };
+  const aiBuy = async () => {
+    const panel = workingPanel({ firstText: t('gym.buyWorking'), onCancel: drawBuy, input: 'text' });
+    fill(buyBox, panel.el);
+    try {
+      const logs = await allLogs();
+      const d = new Date(); d.setDate(d.getDate() - 55);
+      const from = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const places = [];
+      for (const p of PLACES) {
+        const exs = await exercisesAt(p.id);
+        places.push(`Place "${p.name}"\n  Equipment owned: ${(g.equip[p.id] || []).join(', ') || 'none'}\n  Exercises: ${exs.map((e) => `${e.name}(${e.part}, now ${fmt(e.kind, e.target)}${stepsOf(e, g) ? `, owned weights ${stepsOf(e, g).join('/')}kg` : ''})`).join('; ') || 'none'}`);
+      }
+      const top = (await buyList()).map((b) => `${placeName(b.place)}: ${b.base} — next ${b.buy}kg (${b.exs.join(', ')})`).join('\n');
+      const out = await analyze({
+        system: buyPrompt.SYSTEM,
+        instruction: buyPrompt.instruction({ date: today(), places: places.join('\n'), top,
+          recent: logs.filter((l) => l.date >= from).slice(0, 200).reverse().map((l) => `${l.date} ${l.place} ${l.part} ${l.name} ${fmt(l.kind, l)}`).join('\n') }),
+        onStatus: panel.update, signal: panel.signal
+      });
+      if (panel.signal.aborted) return;
+      const buys = (Array.isArray(out?.buys) ? out.buys : []).filter((x) => x && x.item).slice(0, 4);
+      fill(buyBox,
+        h('p', { class: 'field-label' }, t('gym.buyAiTitle')),
+        buys.length ? buys.map((x) => {
+          const p = PLACES.find((q) => q.name === x.place);
+          const opens = Array.isArray(x.opens) ? x.opens.filter(Boolean).slice(0, 5) : [];
+          return h('div', { class: 'rec-item' }, h('strong', {}, String(x.item)), p ? h('p', { class: 'hint' }, p.name) : null,
+            h('p', {}, String(x.why || '')),
+            opens.length ? h('p', { class: 'hint' }, t('gym.buyOpens', { list: opens.join(', ') })) : null,
+            p ? h('button', { class: 'btn small', onclick: markBought(p.id, String(x.item)) }, t('gym.buyBought')) : null);
+        }) : h('p', { class: 'hint' }, t('gym.buyAiNone')),
+        h('button', { class: 'btn ghost wide', onclick: drawBuy }, t('workout.close')));
+    } catch (e) {
+      if (e.kind !== 'cancelled') fill(buyBox, aiErrorBox(e, { retry: aiBuy, retryLabel: t('add.resend'), back: drawBuy, backLabel: t('add.back') }));
+    } finally { panel.stop(); }
+  };
+  drawBuy();
+
   return h('div', {},
     section(t('gym.equipTitle'), h('p', { class: 'hint' }, t('gym.equipHint')), equipBox),
+    section(t('gym.buyTitle'), h('p', { class: 'hint' }, t('gym.buyHint')), buyBox),
     section(t('gym.goalTitle'), h('p', { class: 'hint' }, t('gym.goalHint')),
       h('p', { class: 'field-label' }, t('form.sets')), s1.el,
       h('p', { class: 'field-label' }, t('form.rMin')), s2.el,
