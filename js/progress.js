@@ -1,0 +1,57 @@
+// 다음 목표 계산 (점진적 과부하, D4: 더블 프로그레션).
+// 무게: 같은 무게에서 세트마다 1회씩 늘리고, 모든 세트가 상한을 채우면 증량 단위만큼 올리고 하한부터 다시.
+//       하한을 못 채운 날이 두 번 이어지면 한 칸 내린다(디로드).
+// 맨몸: 목표 횟수를 다 채우면 +증량 단위(기본 1회). 시간: +증량 단위(기본 5초). 러닝: 목표 거리를 채우면 +증량 단위(기본 0.5km), 같은 페이스.
+import { t } from './i18n/index.js';
+
+const r2 = (x) => Math.round(x * 100) / 100;
+const fillN = (n, v) => Array.from({ length: n }, () => v);
+
+export function initTarget(kind, o) {
+  const n = o.sets || 3;
+  if (kind === 'w') return { w: o.start === '' || o.start == null ? null : +o.start, reps: fillN(n, o.rMin) };
+  if (kind === 'b') return { reps: fillN(n, +o.start || 10) };
+  if (kind === 't') return { secs: fillN(n, +o.start || 30) };
+  return { dist: +o.start || 3, min: +o.min || 20 };
+}
+
+export function nextTarget(ex, res) {
+  const n = ex.sets, inc = +ex.incr || 0, f = ex.fails || 0;
+  if (ex.kind === 'w') {
+    const r = res.reps, lo = ex.rMin, hi = ex.rMax;
+    if (r.length >= n && r.every((x) => x >= hi)) return { t: { w: r2(res.w + inc), reps: fillN(n, lo) }, fails: 0, note: t('progress.up', { hi, inc, lo }), up: true };
+    const nx = Array.from({ length: n }, (_, i) => Math.min(hi, Math.max(lo, (r[i] || 0) + 1)));
+    if (r.length < n || r.some((x) => x < lo)) {
+      if (f + 1 >= 2 && res.w > 0) return { t: { w: Math.max(0, r2(res.w - inc)), reps: fillN(n, lo) }, fails: 0, note: t('progress.deload', { lo }), warn: true };
+      return { t: { w: res.w, reps: nx }, fails: f + 1, note: t('progress.miss', { lo }), warn: true };
+    }
+    return { t: { w: res.w, reps: nx }, fails: 0, note: t('progress.more') };
+  }
+  if (ex.kind === 'b' || ex.kind === 't') {
+    const key = ex.kind === 'b' ? 'reps' : 'secs';
+    const tr = ex.target[key], r = res[key];
+    const ok = r.length >= n && r.every((x, i) => x >= (tr[i] ?? tr[0]));
+    return ok
+      ? { t: { [key]: Array.from({ length: n }, (_, i) => (r[i] ?? 0) + inc) }, fails: 0, note: t(ex.kind === 'b' ? 'progress.upReps' : 'progress.upSecs', { inc }), up: true }
+      : { t: { [key]: tr }, fails: 0, note: t('progress.again'), warn: true };
+  }
+  const td = ex.target.dist, pace = res.dist > 0 ? res.min / res.dist : ex.target.min / td;
+  if (res.dist >= td) { const d = r2(td + inc); return { t: { dist: d, min: Math.round(d * pace) }, fails: 0, note: t('progress.upDist', { d }), up: true }; }
+  return { t: ex.target, fails: 0, note: t('progress.again'), warn: true };
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+function paceText(d, m) {
+  if (!(d > 0) || !(m > 0)) return '';
+  const p = m / d, mm = Math.floor(p), ss = Math.round((p - mm) * 60) % 60;
+  return ` · ${mm}'${pad(ss)}"/km`;
+}
+
+// 기록·목표를 한 줄로: "40kg · 10/9/8회", "3km · 20분 · 6'40\"/km"
+export function fmt(kind, o) {
+  if (!o) return '-';
+  if (kind === 'w') return o.w == null ? t('fmt.wNone', { reps: o.reps.join('/') }) : t('fmt.w', { w: o.w, reps: o.reps.join('/') });
+  if (kind === 'b') return t('fmt.b', { reps: o.reps.join('/') });
+  if (kind === 't') return t('fmt.t', { secs: o.secs.join('/') });
+  return t('fmt.c', { dist: o.dist, min: o.min }) + paceText(o.dist, o.min);
+}
