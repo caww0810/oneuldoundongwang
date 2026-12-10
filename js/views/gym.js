@@ -10,13 +10,18 @@ import { analyze } from '../ai/index.js';
 import * as buyPrompt from '../prompts/buy.js';
 import { workingPanel } from './working.js';
 import { aiErrorBox } from './aierror.js';
+import { gearBox } from './gearbox.js';
 
 export async function render({ rerender } = {}) {
   const g = await gymSettings();
   const counts = {};
   for (const p of PLACES) counts[p.id] = (await exercisesAt(p.id)).length;
   const equipBox = h('div', {});
+  const gearEl = gearBox(); // 러닝은 기구 대신 장비 (D14)
   const drawEquip = () => fill(equipBox, PLACES.map((p) => {
+    if (p.id === 'run') return h('div', { class: 'grp', 'data-p': p.id },
+      h('h3', {}, p.name, h('span', { class: 'hint' }, ` · ${t('gear.title')} · ${t('gym.exCount', { n: counts[p.id] })}`)),
+      gearEl, counts[p.id] ? moveRow(p) : null);
     const list = g.equip[p.id] || [];
     const input = h('input', { class: 'input', placeholder: t('gym.equipPh'), enterkeyhint: 'done' });
     const add = async () => {

@@ -12,6 +12,8 @@ import { getSetting, setSetting } from '../store.js';
 import { sameKey } from '../names.js';
 import { analyze } from '../ai/index.js';
 import * as equip from '../prompts/equip.js';
+import * as gearPrompt from '../prompts/gear.js';
+import { gearList, gearName, addGear, SHOE_CATS, SEASONS } from '../gear.js';
 import { workingPanel } from './working.js';
 import { aiErrorBox } from './aierror.js';
 
@@ -45,12 +47,18 @@ export async function render({ rerender }) {
     return h('section', { class: 'card resume' },
       h('h2', {}, p.result ? t('add.pendingResultTitle') : t('add.pendingTitle')),
       h('p', { class: 'hint' }, t(p.result ? 'add.pendingResultHint' : 'add.pendingHint', { what, time })),
-      p.result ? h('button', { class: 'btn primary wide', onclick: () => drawResult(p.result) }, t('add.pendingShow'))
+      p.result ? h('button', { class: 'btn primary wide', onclick: () => (isRun ? drawGearResult : drawResult)(p.result) }, t('add.pendingShow'))
         : h('button', { class: 'btn primary wide', onclick: () => run({ files: pendingFiles(p), text: p.text || '' }) }, t('add.resend')),
       h('button', { class: 'btn ghost wide', onclick: async () => { await clearPending(); drawMain(); } }, t('add.pendingDiscard')));
   };
 
-  const ask = (files, text, panel, known, onStatus) => analyze({ system: equip.system(place.name, known), instruction: equip.INSTRUCTION, files, text, onStatus, signal: panel.signal });
+  // 러닝 장소는 기구 대신 장비(신발 · 웨어 · 그 밖의 장비)를 찾는다 (D14)
+  const isRun = place.id === 'run';
+  const knownList = async () => (isRun ? (await gearList()).map(gearName) : equipOf(place.id));
+  const ask = (files, text, panel, known, onStatus) => analyze(isRun
+    ? { system: gearPrompt.system(known), instruction: gearPrompt.INSTRUCTION, files, text, onStatus, signal: panel.signal }
+    : { system: equip.system(place.name, known), instruction: equip.INSTRUCTION, files, text, onStatus, signal: panel.signal });
+  const itemKey = (it) => sameKey(it.equipment || [it.brand, it.model, it.name].join(' '));
 
   const run = async ({ files: picked, text }) => {
     const isVideo = picked.some((f) => f.type.startsWith('video/'));
@@ -60,7 +68,7 @@ export async function render({ rerender }) {
     fill(root, panel.el);
     const files = await savePending(picked, text);
     try {
-      const known = await equipOf(place.id);
+      const known = await knownList();
       let out;
       if (input === 'photo' && files.length > BATCH) {
         const groups = [];
@@ -75,14 +83,14 @@ export async function render({ rerender }) {
         const ok = results.filter((x) => x.status === 'fulfilled').map((x) => x.value);
         if (!ok.length) throw results[0].reason;
         const seen = new Set();
-        out = { items: ok.flatMap((r) => (Array.isArray(r.items) ? r.items : [])).filter((it) => it && !seen.has(sameKey(it.equipment)) && seen.add(sameKey(it.equipment))) };
+        out = { items: ok.flatMap((r) => (Array.isArray(r.items) ? r.items : [])).filter((it) => it && !seen.has(itemKey(it)) && seen.add(itemKey(it))) };
       } else {
         out = await ask(files, text, panel, known, panel.update);
       }
       if (panel.signal.aborted) return;
-      const result = normalize(out);
+      const result = isRun ? normalizeGear(out) : normalize(out);
       await setSetting('pending', { at: Date.now(), place: place.id, result }).catch(() => {});
-      drawResult(result);
+      (isRun ? drawGearResult : drawResult)(result);
     } catch (e) {
       if (e.kind !== 'cancelled') fill(root, aiErrorBox(e, { retry: () => run({ files, text }), retryLabel: t('add.resend'), back: drawMain, backLabel: t('add.back') }));
     } finally { panel.stop(); }
@@ -98,6 +106,41 @@ export async function render({ rerender }) {
       kind: ['w', 'b', 't', 'c'].includes(x.kind) ? x.kind : 'w', incr: +x.incr || '', tip: String(x.tip || '')
     })).filter((x) => x.name)
   }));
+
+  const normalizeGear = (out) => (Array.isArray(out?.items) ? out.items : []).filter((x) => x && (x.brand || x.model || x.name)).slice(0, 20).map((x) => ({
+    type: ['shoe', 'wear', 'acc'].includes(x.type) ? x.type : 'acc',
+    brand: String(x.brand || '').slice(0, 30), model: String(x.model || '').slice(0, 40), name: String(x.name || '').slice(0, 40),
+    cat: x.type === 'shoe' && SHOE_CATS.includes(x.cat) ? x.cat : '', season: SEASONS.includes(x.season) ? x.season : '',
+    sure: x.sure === 'low' ? 'low' : x.sure === 'mid' ? 'mid' : 'high', about: String(x.about || '')
+  }));
+
+  // 장비 확인 화면: 처음 보는 장비는 미리 체크
+  const drawGearResult = async (items) => {
+    if (!items.length) { fill(root, h('div', { class: 'working' }, h('p', { class: 'status error' }, t('gear.none')), h('button', { class: 'btn ghost wide', onclick: async () => { await clearPending(); drawMain(); } }, t('add.back')))); return; }
+    const owned = (await gearList()).map((x) => sameKey(gearName(x)));
+    const picks = items.map((x) => { const have = owned.includes(sameKey(gearName(x))); return { ...x, have, on: !have }; });
+    const countBtn = h('button', { class: 'btn primary wide' });
+    const upd = () => { const n = picks.filter((p) => p.on).length; countBtn.textContent = t('gear.addChecked', { n }); countBtn.disabled = !n; };
+    countBtn.onclick = async () => {
+      countBtn.disabled = true;
+      const n = await addGear(picks.filter((p) => p.on));
+      await clearPending();
+      toast(t('gear.addedN', { n }));
+      location.hash = '#gym';
+    };
+    upd();
+    fill(root, h('p', { class: 'intro' }, t('gear.found', { n: items.length })),
+      h('section', { class: 'card' }, picks.map((p) => h('label', { class: `pick${p.have ? ' have' : ''}` },
+        h('input', { type: 'checkbox', checked: p.on, disabled: p.have, onchange: (e) => { p.on = e.target.checked; upd(); } }),
+        h('span', {}, h('strong', {}, gearName(p)), h('small', {}, ` ${t(`gear.type.${p.type}`)}${p.cat ? ` · ${p.cat}` : ''}${p.season ? ` · ${p.season}` : ''}`),
+          h('span', { class: `conf ${p.sure}` }, t(`add.sure.${p.sure}`)),
+          p.have ? h('small', { class: 'ok' }, ` · ${t('gear.have')}`) : null,
+          p.brand || p.model ? (p.name ? h('span', { class: 'tip' }, p.name) : null) : null,
+          p.about ? h('span', { class: 'tip' }, p.about) : null)))),
+      countBtn,
+      h('button', { class: 'btn ghost wide', onclick: async () => { await clearPending(); drawMain(); } }, t('add.back')));
+    window.scrollTo(0, 0);
+  };
 
   // 확인 화면: 기구마다 운동 최대 5개 체크 목록. 처음 보는 운동은 모두 미리 체크.
   const drawResult = (items) => {
@@ -142,13 +185,13 @@ export async function render({ rerender }) {
     fill(root,
       placeTabs(rerender),
       p ? resumeCard(p) : null,
-      captureBox({ title: t('add.captureTitle'), hint: t('add.captureHint'), onSubmit: run }),
-      known.length ? h('section', { class: 'card' },
+      captureBox({ title: t(isRun ? 'gear.captureTitle' : 'add.captureTitle'), hint: t(isRun ? 'gear.captureHint' : 'add.captureHint'), onSubmit: run }),
+      !isRun && known.length ? h('section', { class: 'card' },
         h('h2', {}, t('add.againTitle')),
         h('p', { class: 'hint' }, t('add.againHint', { place: place.name, n: known.length })),
         h('div', { class: 'chips' }, known.map((n) => h('span', { class: 'chip plain' }, n))),
         h('button', { class: 'btn primary wide', onclick: () => run({ files: [], text: t('add.againText', { list: known.join(', ') }) }) }, t('add.againBtn'))) : null,
-      h('details', { class: 'tips' }, h('summary', {}, t('add.tipsTitle')), h('p', { class: 'hint' }, t('add.tips'))),
+      h('details', { class: 'tips' }, h('summary', {}, t('add.tipsTitle')), h('p', { class: 'hint' }, t(isRun ? 'gear.tips' : 'add.tips'))),
       h('section', { class: 'card' },
         h('h2', {}, t('add.seedTitle')),
         seed.length ? [

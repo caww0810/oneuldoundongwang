@@ -14,6 +14,8 @@ import { shortDate, today } from '../date.js';
 import { analyze } from '../ai/index.js';
 import * as rec from '../prompts/recommend.js';
 import { workingPanel } from './working.js';
+import { gearList, gearName } from '../gear.js';
+import { getSetting, setSetting } from '../store.js';
 import { aiErrorBox } from './aierror.js';
 
 const state = { part: 'all' };
@@ -93,12 +95,28 @@ export async function render({ rerender }) {
     const box = h('div', { class: 'logger' });
     const save = async (res) => { const next = await finish(e, res); toast(t('workout.saved', { next: fmt(next.kind, next.target) })); replace(next, null); };
     if (e.kind === 'c') {
-      const d = { dist: base.dist, min: base.min };
+      const d = { dist: base.dist, min: base.min, shoe: '' };
+      // 신은 신발을 고르면 신발마다 달린 거리가 쌓인다 (D14). 지난번 고른 신발이 먼저.
+      const shoeRow = h('div', {});
+      (async () => {
+        const shoes = (await gearList()).filter((x) => x.type === 'shoe' && !x.retired);
+        if (!shoes.length) return;
+        const last = (await getSetting('lastShoe', { id: '' })).id;
+        d.shoe = shoes.some((x) => x.id === last) ? last : shoes[0].id;
+        fill(shoeRow, h('label', { class: 'fld' }, h('span', { class: 'field-label' }, t('gear.shoeToday')),
+          h('select', { class: 'input', onchange: (x) => { d.shoe = x.target.value; } },
+            shoes.map((x) => h('option', { value: x.id, selected: x.id === d.shoe }, gearName(x))), h('option', { value: '' }, t('gear.noShoe')))));
+      })();
       fill(box,
         h('div', { class: 'two' },
           h('label', { class: 'fld' }, h('span', { class: 'field-label' }, t('workout.dist')), h('input', { class: 'input', type: 'number', inputmode: 'decimal', step: '0.1', value: d.dist, oninput: (x) => { d.dist = x.target.value; } })),
           h('label', { class: 'fld' }, h('span', { class: 'field-label' }, t('workout.time')), h('input', { class: 'input', type: 'number', inputmode: 'decimal', value: d.min, oninput: (x) => { d.min = x.target.value; } }))),
-        h('button', { class: 'btn primary wide', onclick: () => { if (!(+d.dist > 0)) { toast(t('workout.needDist')); return; } save({ dist: +d.dist, min: +d.min || 0 }); } }, t('workout.finishRun')),
+        shoeRow,
+        h('button', { class: 'btn primary wide', onclick: () => {
+          if (!(+d.dist > 0)) { toast(t('workout.needDist')); return; }
+          if (d.shoe) setSetting('lastShoe', { id: d.shoe }).catch(() => {});
+          save({ dist: +d.dist, min: +d.min || 0, ...(d.shoe ? { shoe: d.shoe } : {}) });
+        } }, t('workout.finishRun')),
         h('button', { class: 'btn ghost wide', onclick: () => replace(e, null) }, t('workout.close')));
       return box;
     }

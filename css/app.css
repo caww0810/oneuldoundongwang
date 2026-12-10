@@ -530,3 +530,9 @@ details.move summary { color: var(--muted); font-size: .9rem; font-weight: 700; 
 .eq-w { font: inherit; font-size: .85rem; color: var(--accent); background: none; border: none; padding: 4px 0; cursor: pointer; text-align: left; }
 .eq-edit { flex: 1; }
 .need-w { display: block; font-size: .85rem; font-weight: 700; color: var(--error); text-decoration: none; margin-top: 4px; }
+/* 러닝 장비 (D14) */
+.gear-grp { margin-bottom: 8px; }
+.eq-row.gear .eq-main small { display: block; }
+.eq-row.retired { opacity: .55; }
+.warn-text { color: var(--error); }
+.eq-edit .fld { display: block; margin: 6px 0; }
