@@ -1,7 +1,7 @@
 // 기기 안 저장소 (IndexedDB). 데이터는 이 아이폰 안에만 남고 GitHub에는 올라가지 않는다 (집밥요리왕과 같은 방식).
 const DB_NAME = 'oneuldoundongwang';
-const DB_VERSION = 1;
-const LIST_STORES = ['exercises', 'logs', 'feedback'];
+const DB_VERSION = 2; // 2: tracks(러닝 경로, D15)
+const LIST_STORES = ['exercises', 'logs', 'feedback', 'tracks'];
 
 let dbPromise;
 

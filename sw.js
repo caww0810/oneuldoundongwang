@@ -1,8 +1,8 @@
 // 서비스 워커: 인터넷이 끊겨도 앱 화면이 열리도록 파일을 기기에 보관한다.
 // 새 버전을 올리면 CACHE 이름의 번호를 바꾼다 (js/version.js와 같게).
-const CACHE = 'oneuldoundongwang-0.1.0-a11';
+const CACHE = 'oneuldoundongwang-0.1.0-a12';
 const SHELL = [
-  './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'js/app.js', 'js/date.js', 'js/defaults.js', 'js/exercises.js', 'js/icons.js', 'js/media.js', 'js/names.js', 'js/progress.js', 'js/recorder.js', 'js/store.js', 'js/ui.js', 'js/version.js', 'js/ai/gemini.js', 'js/ai/index.js', 'js/ai/usage.js', 'js/views/add.js', 'js/views/aierror.js', 'js/views/capture.js', 'js/views/exform.js', 'js/views/gym.js', 'js/views/home.js', 'js/views/log.js', 'js/views/places.js', 'js/views/quota.js', 'js/views/settings.js', 'js/views/working.js', 'js/views/workout.js', 'js/prompts/equip.js', 'js/prompts/recommend.js', 'js/prompts/buy.js', 'js/prompts/gear.js', 'js/prompts/gearbuy.js', 'js/gear.js', 'js/views/gearbox.js', 'js/i18n/index.js', 'js/i18n/ko.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'
+  './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'js/app.js', 'js/date.js', 'js/defaults.js', 'js/exercises.js', 'js/icons.js', 'js/media.js', 'js/names.js', 'js/progress.js', 'js/recorder.js', 'js/store.js', 'js/ui.js', 'js/version.js', 'js/ai/gemini.js', 'js/ai/index.js', 'js/ai/usage.js', 'js/views/add.js', 'js/views/aierror.js', 'js/views/capture.js', 'js/views/exform.js', 'js/views/gym.js', 'js/views/home.js', 'js/views/log.js', 'js/views/places.js', 'js/views/quota.js', 'js/views/settings.js', 'js/views/working.js', 'js/views/workout.js', 'js/prompts/equip.js', 'js/prompts/recommend.js', 'js/prompts/buy.js', 'js/prompts/gear.js', 'js/prompts/gearbuy.js', 'js/gear.js', 'js/views/gearbox.js', 'js/track.js', 'js/map.js', 'js/views/runmap.js', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'js/i18n/index.js', 'js/i18n/ko.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'
 ];
 
 self.addEventListener('install', (e) => {

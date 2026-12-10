@@ -4,6 +4,8 @@ import { t } from '../i18n/index.js';
 import { PLACES } from '../defaults.js';
 import { allLogs } from '../exercises.js';
 import { fmt } from '../progress.js';
+import { getTrack } from '../track.js';
+import { openMapView } from './runmap.js';
 
 const state = { place: 'all', day: null };
 const pad = (n) => String(n).padStart(2, '0');
@@ -37,7 +39,8 @@ export async function render() {
         h('h2', {}, dayName(k), h('span', { class: 'hint' }, ` · ${t('log.count', { n: byDay[k].length })}`)),
         byDay[k].sort((a, b) => a.ts - b.ts).map((l) => h('div', { class: 'log-row' },
           h('div', {}, h('strong', {}, l.name), h('div', { class: 'hint' }, `${placeName(l.place)} · ${l.part}`)),
-          h('div', { class: 'log-v' }, fmt(l.kind, l))))))
+          h('div', { class: 'log-v' }, fmt(l.kind, l),
+            l.track ? h('button', { class: 'btn small', onclick: async () => { const tr = await getTrack(l.track); if (tr) openMapView(tr, `${dayName(l.date)} · ${l.name}`); } }, t('run.map')) : null)))))
         : h('div', { class: 'card' }, h('p', { class: 'hint' }, state.day ? t('log.emptyDay') : t('log.empty'))));
     setTimeout(() => root.querySelector('.day-strip')?.scrollTo({ left: 9999 }), 0);
   };

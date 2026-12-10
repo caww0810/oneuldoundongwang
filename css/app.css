@@ -536,3 +536,16 @@ details.move summary { color: var(--muted); font-size: .9rem; font-weight: 700; 
 .eq-row.retired { opacity: .55; }
 .warn-text { color: var(--error); }
 .eq-edit .fld { display: block; margin: 6px 0; }
+/* 러닝 경로 (D15) */
+body.no-scroll { overflow: hidden; }
+.run-overlay { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 10px) 14px calc(env(safe-area-inset-bottom) + 10px); gap: 8px; }
+.run-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; }
+.run-stats b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+.run-stats small { color: var(--muted, #667); font-size: 12px; }
+.run-map { flex: 1; min-height: 220px; border-radius: 14px; overflow: hidden; background: #e8ecf5; }
+.run-msg { margin: 0; font-size: 14px; min-height: 1.2em; }
+.run-msg[data-kind="err"], .run-msg[data-kind="gap"] { color: var(--error); }
+.run-ctrl { display: flex; flex-wrap: wrap; gap: 8px; }
+.run-ctrl .wide { flex-basis: 100%; }
+.run-note { margin: 0; font-size: 12px; }
+.track-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }

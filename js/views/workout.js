@@ -15,6 +15,8 @@ import { analyze } from '../ai/index.js';
 import * as rec from '../prompts/recommend.js';
 import { workingPanel } from './working.js';
 import { gearList, gearName } from '../gear.js';
+import { openTracker, openMapView } from './runmap.js';
+import { saveTrack, parseGpx, pace } from '../track.js';
 import { getSetting, setSetting } from '../store.js';
 import { aiErrorBox } from './aierror.js';
 
@@ -107,15 +109,44 @@ export async function render({ rerender }) {
           h('select', { class: 'input', onchange: (x) => { d.shoe = x.target.value; } },
             shoes.map((x) => h('option', { value: x.id, selected: x.id === d.shoe }, gearName(x))), h('option', { value: '' }, t('gear.noShoe')))));
       })();
+      const distIn = h('input', { class: 'input', type: 'number', inputmode: 'decimal', step: '0.1', value: d.dist, oninput: (x) => { d.dist = x.target.value; } });
+      const minIn = h('input', { class: 'input', type: 'number', inputmode: 'decimal', value: d.min, oninput: (x) => { d.min = x.target.value; } });
+      // 경로 (D15): 달리며 GPS로 기록하거나, 다른 앱에서 내보낸 GPX를 가져오면 거리·시간이 채워지고 지도가 함께 저장된다
+      const outdoor = /러닝|달리기|조깅|런/.test(e.name) && !/트레드밀|자전거|사이클|머신/.test(e.name);
+      const trackRow = h('div', {});
+      const setTrack = (tr, label) => {
+        d.track = tr;
+        d.dist = tr.dist; distIn.value = tr.dist;
+        if (tr.secs) { d.min = Math.round(tr.secs / 60); minIn.value = d.min; }
+        fill(trackRow, h('div', { class: 'track-line' },
+          h('span', { class: 'hint' }, `${label} · ${tr.dist}km${tr.secs ? ` · ${pace(tr.dist, tr.secs)}` : ''}`),
+          h('button', { class: 'btn small', onclick: () => openMapView(tr) }, t('run.viewMap'))),
+          tr.gaps ? h('p', { class: 'hint' }, t('run.gapNote', { n: tr.gaps })) : null);
+      };
+      const gpxIn = h('input', { type: 'file', style: 'display:none', // 아이폰은 .gpx 종류를 몰라 accept를 걸면 파일이 흐리게 나와 고를 수 없어서 걸지 않는다
+         onchange: async (x) => {
+        const f = x.target.files[0]; x.target.value = '';
+        if (!f) return;
+        try { const g = parseGpx(await f.text()); setTrack({ ...g, source: 'gpx' }, t('run.fromGpx')); if (g.date !== today()) toast(t('run.gpxDate', { date: g.date })); }
+        catch (_) { toast(t('run.gpxBad')); }
+      } });
       fill(box,
+        outdoor ? h('div', { class: 'row' },
+          h('button', { class: 'btn primary', style: 'flex:1', onclick: () => openTracker({ onFinish: (tr) => { if (tr.pts.length > 1) setTrack(tr, t('run.fromGps')); else toast(t('run.tooShort')); } }) }, t('run.gpsBtn')),
+          h('button', { class: 'btn', style: 'flex:1', onclick: () => gpxIn.click() }, t('run.gpxBtn')), gpxIn) : null,
+        outdoor ? h('details', { class: 'tips' }, h('summary', {}, t('run.watchTitle')),
+          h('ol', { class: 'how' }, [0, 1, 2, 3].map((i) => h('li', {}, t(`run.watch.${i}`)))),
+          h('p', { class: 'hint' }, t('run.watchNote'))) : null,
+        trackRow,
         h('div', { class: 'two' },
-          h('label', { class: 'fld' }, h('span', { class: 'field-label' }, t('workout.dist')), h('input', { class: 'input', type: 'number', inputmode: 'decimal', step: '0.1', value: d.dist, oninput: (x) => { d.dist = x.target.value; } })),
-          h('label', { class: 'fld' }, h('span', { class: 'field-label' }, t('workout.time')), h('input', { class: 'input', type: 'number', inputmode: 'decimal', value: d.min, oninput: (x) => { d.min = x.target.value; } }))),
+          h('label', { class: 'fld' }, h('span', { class: 'field-label' }, t('workout.dist')), distIn),
+          h('label', { class: 'fld' }, h('span', { class: 'field-label' }, t('workout.time')), minIn)),
         shoeRow,
-        h('button', { class: 'btn primary wide', onclick: () => {
+        h('button', { class: 'btn primary wide', onclick: async () => {
           if (!(+d.dist > 0)) { toast(t('workout.needDist')); return; }
           if (d.shoe) setSetting('lastShoe', { id: d.shoe }).catch(() => {});
-          save({ dist: +d.dist, min: +d.min || 0, ...(d.shoe ? { shoe: d.shoe } : {}) });
+          const tr = d.track ? await saveTrack({ ...d.track, date: today(), exId: e.id }) : null;
+          save({ dist: +d.dist, min: +d.min || 0, ...(d.shoe ? { shoe: d.shoe } : {}), ...(tr ? { track: tr.id } : {}) });
         } }, t('workout.finishRun')),
         h('button', { class: 'btn ghost wide', onclick: () => replace(e, null) }, t('workout.close')));
       return box;

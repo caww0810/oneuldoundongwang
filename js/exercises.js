@@ -124,6 +124,7 @@ export async function deleteExercise(ex) { await remove('exercises', ex.id); }
 // 같은 날 다시 기록하면 오늘 처음 시작할 때의 목표(undo)에서 다시 계산한다.
 export async function finish(ex, res) {
   const d = today();
+  if (doneToday(ex) && ex.last && ex.last.track && ex.last.track !== res.track) await remove('tracks', ex.last.track).catch(() => {}); // 다시 기록하면 예전 경로는 지운다
   const base = doneToday(ex) && ex.undo ? ex.undo : { target: ex.target, fails: ex.fails || 0, last: ex.last || null, note: ex.note || '', warn: !!ex.warn };
   const nx = nextTarget({ ...ex, target: base.target, fails: base.fails }, res, stepsOf(ex, await gymSettings()));
   const next = { ...ex, last: { date: d, ...res }, target: nx.t, fails: nx.fails, note: nx.note, warn: !!nx.warn, buy: nx.buy || null, undo: base };
@@ -134,6 +135,7 @@ export async function finish(ex, res) {
 
 export async function undoToday(ex) {
   if (!ex.undo) return ex;
+  if (ex.last && ex.last.track) await remove('tracks', ex.last.track).catch(() => {});
   const back = { ...ex, buy: null, target: ex.undo.target, fails: ex.undo.fails, last: ex.undo.last, note: ex.undo.note || '', warn: !!ex.undo.warn, undo: null };
   await put('exercises', back);
   await remove('logs', `${ex.id}_${today()}`);
