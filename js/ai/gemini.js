@@ -33,7 +33,7 @@ async function call(path, key, options = {}) {
       headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json', ...(options.headers || {}) }
     });
   } catch (e) {
-    throw new GeminiError('offline', e.message);
+    throw new GeminiError('offline', `${path.split('?')[0].split(':').pop()}: ${e.name} ${e.message}`);
   }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -174,7 +174,7 @@ export async function uploadFile(key, blob, mimeType, onProgress = () => {}, sig
       body: JSON.stringify({ file: { display_name: 'oneuldoundongwang-upload' } })
     });
   } catch (e) {
-    throw new GeminiError(signal?.aborted ? 'cancelled' : 'offline', e.message);
+    throw new GeminiError(signal?.aborted ? 'cancelled' : 'offline', `upload start (${Math.round(blob.size / 1048576)}MB): ${e.name} ${e.message}`);
   }
   if (!start.ok) {
     const body = await start.json().catch(() => ({}));
@@ -192,7 +192,7 @@ export async function uploadFile(key, blob, mimeType, onProgress = () => {}, sig
     xhr.setRequestHeader('X-Goog-Upload-Command', 'upload, finalize');
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress('upload', { pct: Math.round((e.loaded / e.total) * 100), mb: Math.round(blob.size / 1048576) }); };
     xhr.onload = () => { try { resolve(JSON.parse(xhr.responseText)); } catch (err) { reject(new GeminiError('other', 'upload failed')); } };
-    xhr.onerror = () => reject(new GeminiError('offline', 'upload failed'));
+    xhr.onerror = () => reject(new GeminiError('offline', `upload send (${Math.round(blob.size / 1048576)}MB) failed, status ${xhr.status}`));
     xhr.onabort = () => reject(new GeminiError('cancelled', 'cancelled'));
     signal?.addEventListener('abort', () => xhr.abort());
     xhr.send(blob);

@@ -10,7 +10,7 @@ export function aiErrorBox(e, { retry, back, retryLabel, backLabel } = {}) {
   return h('div', { class: 'working' },
     h('p', { class: 'status error' }, e.kind === 'quota' ? quotaText(e) : t(MAP[e.kind] || 'ai.fail')),
     e.kind === 'quota' ? usageLine() : null,
-    !MAP[e.kind] || e.kind === 'nomodel' ? h('details', { class: 'err-detail' }, h('summary', {}, t('ai.detail')), h('p', {}, e.message)) : null,
+    e.message ? h('details', { class: 'err-detail' }, h('summary', {}, t('ai.detail')), h('p', {}, `${e.kind || ''}: ${e.message}`)) : null,
     needSettings ? h('a', { class: 'btn primary wide link-btn', href: '#settings' }, t('ai.goSettings'))
       : retry ? h('button', { class: 'btn primary wide', onclick: retry }, retryLabel) : null,
     back ? h('button', { class: 'btn ghost wide', onclick: back }, backLabel) : null
