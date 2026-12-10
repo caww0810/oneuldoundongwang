@@ -138,12 +138,13 @@ export async function render({ rerender }) {
         catch (_) { toast(t('run.gpxBad')); }
       } });
       fill(box,
-        outdoor ? h('div', { class: 'row' },
-          h('button', { class: 'btn primary', style: 'flex:1', onclick: () => openTracker({ onFinish: (tr) => { if (tr.pts.length > 1) setTrack(tr, t('run.fromGps')); else toast(t('run.tooShort')); } }) }, t('run.gpsBtn')),
-          h('button', { class: 'btn', style: 'flex:1', onclick: () => gpxIn.click() }, t('run.gpxBtn')), gpxIn) : null,
-        outdoor ? h('details', { class: 'tips' }, h('summary', {}, t('run.watchTitle')),
-          h('ol', { class: 'how' }, [0, 1, 2, 3].map((i) => h('li', {}, t(`run.watch.${i}`)))),
-          h('p', { class: 'hint' }, t('run.watchNote'))) : null,
+        outdoor ? [
+          h('button', { class: 'btn primary wide', onclick: () => openTracker({ onFinish: (tr) => { if (tr.pts.length > 1) setTrack(tr, t('run.fromGps')); else toast(t('run.tooShort')); } }) }, t('run.gpsBtn')),
+          h('button', { class: 'btn wide', onclick: () => gpxIn.click() }, t('run.gpxBtn')), gpxIn,
+          h('p', { class: 'hint' }, t('run.gpxLine')),
+          h('details', { class: 'tips' }, h('summary', {}, t('run.watchTitle')),
+            h('ol', { class: 'how' }, [0, 1, 2, 3].map((i) => h('li', {}, t(`run.watch.${i}`)))),
+            h('p', { class: 'hint' }, t('run.watchNote')))] : null,
         trackRow,
         h('div', { class: 'two' },
           h('label', { class: 'fld' }, h('span', { class: 'field-label' }, t('workout.dist')), distIn),
