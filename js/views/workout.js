@@ -26,6 +26,12 @@ export async function render({ rerender }) {
   const place = currentPlace();
   const goal = await gymSettings();
   let list = await exercisesAt(place.id);
+  // 러닝 장소에는 "러닝"이 처음부터 있게 한다 (한 번만. 지운 뒤에는 다시 넣지 않음)
+  const addRun = () => addExercise('run', { name: '러닝', part: '유산소', kind: 'c', incr: 0.5 });
+  if (place.id === 'run' && !list.some((e) => e.kind === 'c') && !(await getSetting('runSeeded', { done: false })).done) {
+    list.push(await addRun());
+    await setSetting('runSeeded', { done: true });
+  }
   const openId = sessionStorage.getItem('openEx');
   sessionStorage.removeItem('openEx');
 
@@ -45,7 +51,8 @@ export async function render({ rerender }) {
     if (!shown.length) {
       fill(cards, h('div', { class: 'card empty-box' },
         h('p', {}, t('workout.empty', { place: place.name, part: state.part === 'all' ? '' : ` · ${state.part}` })),
-        h('a', { class: 'btn primary wide link-btn', href: '#add' }, t('workout.emptyGo'))));
+        place.id === 'run' ? h('button', { class: 'btn primary wide', onclick: async () => { const ex = await addRun(); list.push(ex); state.part = 'all'; drawChips(); drawCards(); replace(ex, 'log'); } }, t('workout.addRun')) : null,
+        h('a', { class: `btn ${place.id === 'run' ? '' : 'primary '}wide link-btn`, href: '#add' }, t('workout.emptyGo'))));
       return;
     }
     fill(cards, shown.map((e) => card(e, e.id === openId ? 'log' : null)));

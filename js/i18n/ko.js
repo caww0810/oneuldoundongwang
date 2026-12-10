@@ -84,6 +84,7 @@ export default {
     saved: '저장했어요. 다음 목표: {next}',
     empty: '{place}{part}에 운동이 아직 없어요.',
     emptyGo: '운동 넣으러 가기',
+    addRun: '러닝 넣고 바로 기록하기',
     recTitle: '추가 운동 추천',
     recLocal: '최근 3일 동안 안 한 부위',
     recNone: '목록 안에서는 쉬어 간 부위가 없어요.',
