@@ -4,7 +4,11 @@ import { t } from '../i18n/index.js';
 import { PARTS } from '../defaults.js';
 import { placeTabs } from './places.js';
 import { exerciseForm, applyEdit } from './exform.js';
-import { currentPlace, exercisesAt, doneToday, finish, undoToday, updateExercise, deleteExercise, gymSettings, allLogs, equipOf, addExercise } from '../exercises.js';
+import { currentPlace, exercisesAt, doneToday, finish, undoToday, updateExercise, deleteExercise, gymSettings, allLogs, equipOf, addExercise, stepsOf } from '../exercises.js';
+import { stepUp, stepDown } from '../progress.js';
+
+// 운동 이름으로 유튜브 자세 영상 검색 (앱 밖에서 열림)
+export const videoLink = (name) => `https://www.youtube.com/results?search_query=${encodeURIComponent(`${name} 자세`)}`;
 import { fmt, initTarget } from '../progress.js';
 import { shortDate, today } from '../date.js';
 import { analyze } from '../ai/index.js';
@@ -53,11 +57,14 @@ export async function render({ rerender }) {
   // 카드 하나. mode: null(보기) | 'log'(기록 중) | 'edit'(고치기)
   const card = (e, mode) => {
     const dn = doneToday(e);
+    const steps = stepsOf(e, goal);
     const last = dn ? e.undo && e.undo.last : e.last;
     const el = h('article', { class: `card ex-card${dn ? ' done' : ''}`, 'data-id': e.id },
       h('div', { class: 'ex-top' },
         h('div', {}, h('h2', {}, e.name, dn ? h('span', { class: 'done-badge' }, t('workout.doneBadge')) : null),
-          h('p', { class: 'hint ex-tag' }, [e.part, t(`kinds.${e.kind}`), e.kind === 'w' ? `${e.rMin}~${e.rMax}회 · ${e.incr}kg` : null].filter(Boolean).join(' · '))),
+          h('p', { class: 'hint ex-tag' }, [e.part, t(`kinds.${e.kind}`), e.kind === 'w' ? `${e.rMin}~${e.rMax}회` : null, e.kind === 'w' ? (steps ? t('workout.stepsTag', { list: steps.join('·') }) : t('workout.incrTag', { incr: e.incr })) : null].filter(Boolean).join(' · ')),
+          e.kind === 'w' && !steps && /덤벨|케틀벨|원판|바벨/.test(e.name) ? h('a', { class: 'need-w', href: '#gym' }, t('workout.needSteps')) : null,
+          h('a', { class: 'yt-link', href: videoLink(e.name), target: '_blank', rel: 'noopener' }, `▶ ${t('workout.video')}`)),
         mode === 'edit' ? null : h('button', { class: 'btn ghost small', onclick: () => replace(e, 'edit') }, t('workout.edit'))),
       mode === 'edit' ? null : h('div', { class: 'pair' },
         h('div', {}, h('div', { class: 'lab' }, dn ? t('workout.did') : last ? t('workout.lastDate', { d: shortDate(last.date) }) : t('workout.last')),
@@ -67,8 +74,8 @@ export async function render({ rerender }) {
       mode !== 'edit' && e.note && (dn || e.fails) ? h('p', { class: `ex-note${e.warn ? ' warn' : ''}` }, e.note) : null,
       mode === 'log' ? logger(e) : null,
       mode === 'edit' ? exerciseForm({
-        ex: e, goal,
-        onSubmit: async (v) => { const next = applyEdit(e, v, initTarget); await updateExercise(next); replace(next, null); drawChips(); },
+        ex: e, goal, equipList: (goal.equip || {})[e.place] || [],
+        onSubmit: async (v) => { const next = { ...applyEdit(e, v, initTarget), equip: v.equip || null }; await updateExercise(next); replace(next, null); drawChips(); },
         onCancel: () => replace(e, null),
         onDelete: async () => { await deleteExercise(e); list = list.filter((x) => x.id !== e.id); toast(t('form.deleted', { name: e.name })); drawChips(); drawCards(); }
       }) : null,
@@ -82,6 +89,7 @@ export async function render({ rerender }) {
   // 기록 칸: 무게 ±, 세트별 숫자 ±와 ✓, 완료
   const logger = (e) => {
     const base = doneToday(e) && e.undo ? e.undo.target : e.target;
+    const steps = stepsOf(e, goal);
     const box = h('div', { class: 'logger' });
     const save = async (res) => { const next = await finish(e, res); toast(t('workout.saved', { next: fmt(next.kind, next.target) })); replace(next, null); };
     if (e.kind === 'c') {
@@ -101,8 +109,8 @@ export async function render({ rerender }) {
       const wIn = h('input', { class: 'input num', type: 'number', inputmode: 'decimal', step: '0.5', value: d.w, oninput: (x) => { d.w = x.target.value; }, 'aria-label': t('workout.weight') });
       fill(box,
         e.kind === 'w' ? h('div', { class: 'set-row' }, h('span', { class: 'set-n' }, t('workout.weight')),
-          h('button', { class: 'btn step', onclick: () => { d.w = Math.max(0, Math.round(((+d.w || 0) - (+e.incr || 2.5)) * 100) / 100); draw(); } }, '−'), wIn,
-          h('button', { class: 'btn step', onclick: () => { d.w = Math.round(((+d.w || 0) + (+e.incr || 2.5)) * 100) / 100; draw(); } }, '+')) : null,
+          h('button', { class: 'btn step', onclick: () => { d.w = stepDown(+d.w || 0, +e.incr || 2.5, steps); draw(); } }, '−'), wIn,
+          h('button', { class: 'btn step', onclick: () => { const u = stepUp(+d.w || 0, +e.incr || 2.5, steps); if (u != null) d.w = u; draw(); } }, '+')) : null,
         d.v.map((val, i) => h('div', { class: 'set-row' },
           h('span', { class: 'set-n' }, t('workout.set', { n: i + 1 })),
           h('button', { class: 'btn step', onclick: () => { d.v[i] = Math.max(0, (+d.v[i] || 0) - step); draw(); } }, '−'),

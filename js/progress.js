@@ -15,14 +15,28 @@ export function initTarget(kind, o) {
   return { dist: +o.start || 3, min: +o.min || 20 };
 }
 
-export function nextTarget(ex, res) {
+// steps: 가진 무게 목록(덤벨처럼 무게가 정해진 기구). 있으면 증량 단위 대신 다음 무게로 올리고 내린다.
+export function stepUp(w, inc, steps) {
+  if (steps && steps.length) { const up = steps.find((x) => x > w); return up == null ? null : up; }
+  return r2(w + inc);
+}
+export function stepDown(w, inc, steps) {
+  if (steps && steps.length) { const down = [...steps].reverse().find((x) => x < w); return down == null ? w : down; }
+  return Math.max(0, r2(w - inc));
+}
+
+export function nextTarget(ex, res, steps) {
   const n = ex.sets, inc = +ex.incr || 0, f = ex.fails || 0;
   if (ex.kind === 'w') {
     const r = res.reps, lo = ex.rMin, hi = ex.rMax;
-    if (r.length >= n && r.every((x) => x >= hi)) return { t: { w: r2(res.w + inc), reps: fillN(n, lo) }, fails: 0, note: t('progress.up', { hi, inc, lo }), up: true };
+    if (r.length >= n && r.every((x) => x >= hi)) {
+      const w2 = stepUp(res.w, inc, steps);
+      if (w2 == null) return { t: { w: res.w, reps: fillN(n, hi) }, fails: 0, note: t('progress.top', { hi, w: res.w }) };
+      return { t: { w: w2, reps: fillN(n, lo) }, fails: 0, note: t('progress.up', { hi, w: w2, lo }), up: true };
+    }
     const nx = Array.from({ length: n }, (_, i) => Math.min(hi, Math.max(lo, (r[i] || 0) + 1)));
     if (r.length < n || r.some((x) => x < lo)) {
-      if (f + 1 >= 2 && res.w > 0) return { t: { w: Math.max(0, r2(res.w - inc)), reps: fillN(n, lo) }, fails: 0, note: t('progress.deload', { lo }), warn: true };
+      if (f + 1 >= 2 && res.w > 0) return { t: { w: stepDown(res.w, inc, steps), reps: fillN(n, lo) }, fails: 0, note: t('progress.deload', { lo }), warn: true };
       return { t: { w: res.w, reps: nx }, fails: f + 1, note: t('progress.miss', { lo }), warn: true };
     }
     return { t: { w: res.w, reps: nx }, fails: 0, note: t('progress.more') };

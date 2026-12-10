@@ -520,3 +520,13 @@ button.big-tile, button.tile { border: none; cursor: pointer; }
 
 details.move { margin-top: 10px; }
 details.move summary { color: var(--muted); font-size: .9rem; font-weight: 700; cursor: pointer; min-height: 32px; }
+.yt-link { display: inline-block; font-size: .85rem; font-weight: 700; color: #C4302B; text-decoration: none; margin-top: 4px; }
+.pick .yt-link { display: block; margin-top: 4px; }
+.eq-list { margin: 6px 0; }
+.eq-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.eq-row:last-child { border-bottom: none; }
+.eq-main { flex: 1; min-width: 0; }
+.eq-main strong { display: block; }
+.eq-w { font: inherit; font-size: .85rem; color: var(--accent); background: none; border: none; padding: 4px 0; cursor: pointer; text-align: left; }
+.eq-edit { flex: 1; }
+.need-w { display: block; font-size: .85rem; font-weight: 700; color: var(--error); text-decoration: none; margin-top: 4px; }

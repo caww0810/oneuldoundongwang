@@ -6,7 +6,8 @@ import { PARTS, SEED } from '../defaults.js';
 import { placeTabs } from './places.js';
 import { exerciseForm } from './exform.js';
 import { captureBox } from './capture.js';
-import { currentPlace, exercisesAt, addExercise, gymSettings, equipOf, addEquip, catalogOf } from '../exercises.js';
+import { currentPlace, exercisesAt, addExercise, gymSettings, equipOf, addEquip, catalogOf, setWeights } from '../exercises.js';
+import { videoLink } from './workout.js';
 import { getSetting, setSetting } from '../store.js';
 import { sameKey } from '../names.js';
 import { analyze } from '../ai/index.js';
@@ -89,6 +90,7 @@ export async function render({ rerender }) {
 
   const normalize = (out) => (Array.isArray(out?.items) ? out.items : []).filter((x) => x && x.equipment).slice(0, 12).map((it) => ({
     equipment: String(it.equipment).slice(0, 40),
+    weights: (Array.isArray(it.weights) ? it.weights : []).map(Number).filter((x) => x > 0),
     sure: it.sure === 'low' ? 'low' : it.sure === 'mid' ? 'mid' : 'high',
     about: String(it.about || ''),
     exercises: (Array.isArray(it.exercises) ? it.exercises : []).slice(0, 5).map((x) => ({
@@ -106,18 +108,22 @@ export async function render({ rerender }) {
     const cards = items.map((it) => h('section', { class: 'card' },
       h('h2', {}, it.equipment, h('span', { class: `conf ${it.sure}` }, t(`add.sure.${it.sure}`))),
       it.about ? h('p', { class: 'hint' }, it.about) : null,
+      it.weights.length ? h('p', { class: 'hint' }, `${t('gym.weights')}: ${it.weights.join('·')}kg`) : null,
       it.exercises.map((x) => {
-        const p = { ...x, have: has(x.name), on: !has(x.name) }; // 처음 보는 운동은 모두 미리 체크
+        const p = { ...x, equip: it.equipment, have: has(x.name), on: !has(x.name) }; // 처음 보는 운동은 모두 미리 체크
         picks.push(p);
         return h('label', { class: `pick${p.have ? ' have' : ''}` },
           h('input', { type: 'checkbox', checked: p.on, disabled: p.have, onchange: (e) => { p.on = e.target.checked; upd(); } }),
           h('span', {}, h('strong', {}, p.name), h('small', {}, ` ${p.part} · ${t(`kinds.${p.kind}`)}${p.kind === 'w' && p.incr ? ` · ${p.incr}kg` : ''}`),
             p.have ? h('small', { class: 'ok' }, ` · ${t('workout.recHave')}`) : null,
-            p.tip ? h('span', { class: 'tip' }, p.tip) : null));
+            p.tip ? h('span', { class: 'tip' }, p.tip) : null,
+            h('a', { class: 'yt-link', href: videoLink(p.name), target: '_blank', rel: 'noopener', onclick: (e) => e.stopPropagation() }, `▶ ${t('workout.video')}`)));
       })));
     countBtn.onclick = async () => {
       countBtn.disabled = true;
       await addEquip(place.id, items.map((x) => x.equipment));
+      const g = await gymSettings();
+      for (const it of items) if (it.weights.length && !((g.weights || {})[place.id] || {})[it.equipment]) await setWeights(place.id, it.equipment, [...new Set(it.weights)].sort((a, b) => a - b));
       const chosen = picks.filter((p) => p.on);
       for (const p of chosen) await addExercise(place.id, p);
       await clearPending();

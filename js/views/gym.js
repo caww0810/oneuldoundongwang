@@ -2,7 +2,7 @@
 import { h, fill, section, toast } from '../ui.js';
 import { t } from '../i18n/index.js';
 import { PLACES } from '../defaults.js';
-import { gymSettings, saveGym, exercisesAt, movePlace, undoMove } from '../exercises.js';
+import { gymSettings, saveGym, exercisesAt, movePlace, undoMove, parseWeights } from '../exercises.js';
 
 export async function render({ rerender } = {}) {
   const g = await gymSettings();
@@ -21,12 +21,31 @@ export async function render({ rerender } = {}) {
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
     return h('div', { class: 'grp', 'data-p': p.id },
       h('h3', {}, p.name, h('span', { class: 'hint' }, ` · ${t('gym.exCount', { n: counts[p.id] })}`)),
-      h('div', { class: 'chips' }, list.length ? list.map((v, i) => h('span', { class: 'chip' }, v,
-        h('button', { class: 'chip-x', 'aria-label': v, onclick: async () => { g.equip = { ...g.equip, [p.id]: list.filter((_, j) => j !== i) }; await saveGym(g); drawEquip(); } }, '×')))
-        : h('span', { class: 'hint' }, t('gym.equipNone'))),
+      list.length ? h('div', { class: 'eq-list' }, list.map((v, i) => equipRow(p, v, i, list)))
+        : h('span', { class: 'hint' }, t('gym.equipNone')),
       h('div', { class: 'row' }, input, h('button', { class: 'btn', onclick: add }, t('gym.addBtn'))),
       counts[p.id] || list.length ? moveRow(p) : null);
   }));
+
+  // 기구 한 줄: 이름 · 가진 무게(누르면 적기) · ×
+  const equipRow = (p, v, i, list) => {
+    const w = ((g.weights || {})[p.id] || {})[v] || [];
+    const row = h('div', { class: 'eq-row' });
+    const show = () => fill(row,
+      h('div', { class: 'eq-main' }, h('strong', {}, v),
+        h('button', { class: 'eq-w', onclick: edit }, w.length ? `${t('gym.weights')} ${w.join('·')}kg` : t('gym.weightsNone'))),
+      h('button', { class: 'chip-x', 'aria-label': v, onclick: async () => { g.equip = { ...g.equip, [p.id]: list.filter((_, j) => j !== i) }; await saveGym(g); drawEquip(); } }, '×'));
+    const edit = () => {
+      const input = h('input', { class: 'input', inputmode: 'decimal', value: w.join(', '), placeholder: t('gym.weightsPh') });
+      const save = async () => { g.weights = { ...(g.weights || {}), [p.id]: { ...((g.weights || {})[p.id] || {}), [v]: parseWeights(input.value) } }; await saveGym(g); drawEquip(); };
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+      fill(row, h('div', { class: 'eq-edit' }, h('strong', {}, v), h('p', { class: 'hint' }, t('gym.weightsHint')),
+        h('div', { class: 'row' }, input, h('button', { class: 'btn primary', onclick: save }, t('gym.weightsSave')))));
+      setTimeout(() => input.focus(), 0);
+    };
+    show();
+    return row;
+  };
 
   // 다른 장소로 모두 옮기기 (잘못 넣었을 때). 한 번 더 눌러야 옮기고, 5초 안에 되돌릴 수 있다.
   const moveRow = (p) => {

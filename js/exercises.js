@@ -13,7 +13,28 @@ export const currentPlace = () => PLACES.find((p) => p.id === place) || PLACES[0
 export async function loadPlace() { place = (await getSetting('place', { id: PLACES[0].id })).id; }
 export async function switchPlace(id) { place = id; await setSetting('place', { id }); }
 
-export async function gymSettings() { return getSetting('gym', { ...DEFAULT_GOAL, equip: {} }); }
+export async function gymSettings() { return getSetting('gym', { ...DEFAULT_GOAL, equip: {}, weights: {} }); }
+
+// 운동이 쓰는 기구: 고치기에서 고른 것(ex.equip), 없으면 이름으로 찾기 ("덤벨 숄더프레스" → "덤벨 (2~20kg)")
+const headWord = (s) => String(s || '').replace(/\([^)]*\)/g, ' ').trim().split(/\s+/)[0] || '';
+export function linkedEquip(ex, g) {
+  const list = (g.equip || {})[ex.place] || [];
+  if (ex.equip && list.includes(ex.equip)) return ex.equip;
+  const name = sameKey(ex.name);
+  return list.find((eq) => { const w = sameKey(headWord(eq)); return w.length >= 2 && name.includes(w); }) || null;
+}
+// 그 기구의 가진 무게 (작은 것부터). 없으면 null
+export function stepsOf(ex, g) {
+  const eq = linkedEquip(ex, g);
+  const w = eq && ((g.weights || {})[ex.place] || {})[eq];
+  return Array.isArray(w) && w.length ? [...w].sort((a, b) => a - b) : null;
+}
+export async function setWeights(pid, eq, list) {
+  const g = await gymSettings();
+  g.weights = { ...(g.weights || {}), [pid]: { ...((g.weights || {})[pid] || {}), [eq]: list } };
+  await saveGym(g);
+}
+export const parseWeights = (s) => [...new Set(String(s).split(/[,\s/·]+/).map((x) => parseFloat(x)).filter((x) => x > 0))].sort((a, b) => a - b);
 export async function saveGym(g) { await setSetting('gym', g); }
 export async function equipOf(pid) { return ((await gymSettings()).equip || {})[pid] || []; }
 export async function addEquip(pid, names) {
@@ -37,7 +58,7 @@ export async function addExercise(pid, x) {
   const ex = {
     id: newId(), created: Date.now(), place: pid, name: String(x.name).trim(), part: x.part, kind,
     sets: o.sets, rMin: o.rMin, rMax: o.rMax, incr: x.incr != null && x.incr !== '' ? +x.incr : DEFAULT_INCR[kind],
-    target: initTarget(kind, o), last: null, fails: 0, note: '', warn: false, undo: null
+    equip: x.equip || null, target: initTarget(kind, o), last: null, fails: 0, note: '', warn: false, undo: null
   };
   await put('exercises', ex);
   return ex;
@@ -51,7 +72,7 @@ export async function deleteExercise(ex) { await remove('exercises', ex.id); }
 export async function finish(ex, res) {
   const d = today();
   const base = doneToday(ex) && ex.undo ? ex.undo : { target: ex.target, fails: ex.fails || 0, last: ex.last || null, note: ex.note || '', warn: !!ex.warn };
-  const nx = nextTarget({ ...ex, target: base.target, fails: base.fails }, res);
+  const nx = nextTarget({ ...ex, target: base.target, fails: base.fails }, res, stepsOf(ex, await gymSettings()));
   const next = { ...ex, last: { date: d, ...res }, target: nx.t, fails: nx.fails, note: nx.note, warn: !!nx.warn, undo: base };
   await put('exercises', next);
   await put('logs', { id: `${ex.id}_${d}`, exId: ex.id, name: ex.name, place: ex.place, part: ex.part, kind: ex.kind, date: d, ts: Date.now(), ...res, note: nx.note });
@@ -80,6 +101,8 @@ export async function movePlace(from, to) {
   const merged = [...backup.equipTo];
   for (const n of backup.equipFrom) if (!merged.some((x) => sameKey(x) === sameKey(n))) merged.push(n);
   g.equip = { ...g.equip, [to]: merged, [from]: [] };
+  backup.weightsFrom = { ...((g.weights || {})[from] || {}) }; backup.weightsTo = { ...((g.weights || {})[to] || {}) };
+  g.weights = { ...(g.weights || {}), [to]: { ...backup.weightsFrom, ...backup.weightsTo }, [from]: {} };
   await saveGym(g);
   return { backup, n: exs.length, eq: backup.equipFrom.length };
 }
@@ -91,5 +114,6 @@ export async function undoMove(b) {
   for (const l of logs) if (b.logIds.includes(l.id)) await put('logs', { ...l, place: b.from });
   const g = await gymSettings();
   g.equip = { ...g.equip, [b.from]: b.equipFrom, [b.to]: b.equipTo };
+  g.weights = { ...(g.weights || {}), [b.from]: b.weightsFrom || {}, [b.to]: b.weightsTo || {} };
   await saveGym(g);
 }

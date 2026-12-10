@@ -6,12 +6,12 @@ import { catalogOf } from '../exercises.js';
 
 // ex가 있으면 고치기, 없으면 새로 넣기. goal: 기본 목표 { sets, rMin, rMax }
 // onSubmit(values): values = { name, part, kind, sets, rMin, rMax, start, min, incr }
-export function exerciseForm({ ex, goal, defPart, defKind, onSubmit, onCancel, onDelete }) {
+export function exerciseForm({ ex, goal, defPart, defKind, onSubmit, onCancel, onDelete, equipList = [] }) {
   const v = ex
     ? { name: ex.name, part: ex.part, kind: ex.kind, sets: ex.sets, rMin: ex.rMin, rMax: ex.rMax, incr: ex.incr,
         start: ex.kind === 'w' ? (ex.target.w ?? '') : ex.kind === 'b' ? ex.target.reps[0] : ex.kind === 't' ? ex.target.secs[0] : ex.target.dist,
-        min: ex.kind === 'c' ? ex.target.min : 20 }
-    : { name: '', part: defPart || '상체', kind: defKind || 'w', sets: goal.sets, rMin: goal.rMin, rMax: goal.rMax, incr: '', start: '', min: 20 };
+        min: ex.kind === 'c' ? ex.target.min : 20, equip: ex.equip || '' }
+    : { name: '', part: defPart || '상체', kind: defKind || 'w', sets: goal.sets, rMin: goal.rMin, rMax: goal.rMax, incr: '', start: '', min: 20, equip: '' };
 
   const field = (label, input) => h('label', { class: 'fld' }, h('span', { class: 'field-label' }, label), input);
   const num = (key, step = '1', mode = 'numeric') => h('input', { class: 'input', type: 'number', inputmode: mode, step, value: v[key] ?? '', oninput: (e) => { v[key] = e.target.value; } });
@@ -38,7 +38,9 @@ export function exerciseForm({ ex, goal, defPart, defKind, onSubmit, onCancel, o
       h('div', { class: 'two' },
         field(t(k === 'w' ? (ex ? 'form.targetW' : 'form.startW') : k === 'b' ? 'form.startB' : k === 't' ? 'form.startT' : 'form.startC'), num('start', k === 'w' ? '0.5' : k === 'c' ? '0.1' : '1', k === 'w' || k === 'c' ? 'decimal' : 'numeric')),
         k === 'c' ? field(t('form.minC'), num('min', '1', 'decimal')) : field(t(k === 'w' ? 'form.incrW' : k === 'b' ? 'form.incrB' : 'form.incrT'), num('incr', k === 'w' ? '0.5' : '1', 'decimal'))),
-      k === 'c' ? field(t('form.incrC'), num('incr', '0.1', 'decimal')) : null);
+      k === 'c' ? field(t('form.incrC'), num('incr', '0.1', 'decimal')) : null,
+      k === 'w' && equipList.length ? field(t('form.equip'), h('select', { class: 'input', onchange: (e) => { v.equip = e.target.value; } },
+        h('option', { value: '' }, t('form.equipAuto')), equipList.map((q) => h('option', { value: q, selected: q === v.equip }, q)))) : null);
   };
   drawKind();
 
