@@ -97,7 +97,7 @@ export async function render({ rerender }) {
     })).filter((x) => x.name)
   }));
 
-  // 확인 화면: 기구마다 운동 최대 5개 체크 목록. 처음 보는 운동 중 앞의 3개만 미리 체크.
+  // 확인 화면: 기구마다 운동 최대 5개 체크 목록. 처음 보는 운동은 모두 미리 체크.
   const drawResult = (items) => {
     if (!items.length) { fill(root, h('div', { class: 'working' }, h('p', { class: 'status error' }, t('add.none')), h('button', { class: 'btn ghost wide', onclick: async () => { await clearPending(); drawMain(); } }, t('add.back')))); return; }
     const picks = [];
@@ -106,8 +106,8 @@ export async function render({ rerender }) {
     const cards = items.map((it) => h('section', { class: 'card' },
       h('h2', {}, it.equipment, h('span', { class: `conf ${it.sure}` }, t(`add.sure.${it.sure}`))),
       it.about ? h('p', { class: 'hint' }, it.about) : null,
-      it.exercises.map((x, j) => {
-        const p = { ...x, have: has(x.name), on: !has(x.name) && j < 3 }; // 앞의 3개(가장 흔한 것)만 미리 체크
+      it.exercises.map((x) => {
+        const p = { ...x, have: has(x.name), on: !has(x.name) }; // 처음 보는 운동은 모두 미리 체크
         picks.push(p);
         return h('label', { class: `pick${p.have ? ' have' : ''}` },
           h('input', { type: 'checkbox', checked: p.on, disabled: p.have, onchange: (e) => { p.on = e.target.checked; upd(); } }),
@@ -132,11 +132,17 @@ export async function render({ rerender }) {
 
   const drawMain = async () => {
     const p = await loadPending();
+    const known = await equipOf(place.id);
     const seed = (SEED[place.id] || []).filter((n) => !has(n));
     fill(root,
       placeTabs(rerender),
       p ? resumeCard(p) : null,
       captureBox({ title: t('add.captureTitle'), hint: t('add.captureHint'), onSubmit: run }),
+      known.length ? h('section', { class: 'card' },
+        h('h2', {}, t('add.againTitle')),
+        h('p', { class: 'hint' }, t('add.againHint', { place: place.name, n: known.length })),
+        h('div', { class: 'chips' }, known.map((n) => h('span', { class: 'chip plain' }, n))),
+        h('button', { class: 'btn primary wide', onclick: () => run({ files: [], text: t('add.againText', { list: known.join(', ') }) }) }, t('add.againBtn'))) : null,
       h('details', { class: 'tips' }, h('summary', {}, t('add.tipsTitle')), h('p', { class: 'hint' }, t('add.tips'))),
       h('section', { class: 'card' },
         h('h2', {}, t('add.seedTitle')),
