@@ -1,16 +1,20 @@
-// 넣기: ① 기구 사진으로 (AI) ② 기본 운동 한 번에 ③ 직접 넣기. 지금 고른 장소에 넣는다.
+// 넣기: 집밥요리왕 넣기 탭과 같은 입력 상자(영상 · 사진 · 말 · 글) → AI가 기구와 할 수 있는 운동을 찾음 → 확인 후 넣기.
+// 아래에 기본 운동 한 번에 넣기, 직접 넣기. 지금 고른 장소에 넣는다.
 import { h, fill, toast } from '../ui.js';
 import { t } from '../i18n/index.js';
-import { icon } from '../icons.js';
 import { PARTS, SEED } from '../defaults.js';
 import { placeTabs } from './places.js';
 import { exerciseForm } from './exform.js';
+import { captureBox } from './capture.js';
 import { currentPlace, exercisesAt, addExercise, gymSettings, equipOf, addEquip, catalogOf } from '../exercises.js';
+import { getSetting, setSetting } from '../store.js';
 import { sameKey } from '../names.js';
 import { analyze } from '../ai/index.js';
 import * as equip from '../prompts/equip.js';
 import { workingPanel } from './working.js';
 import { aiErrorBox } from './aierror.js';
+
+const BATCH = 3; // 사진이 많으면 3장씩 나눠 동시에 보내고 합친다 (집밥요리왕 D38과 같음)
 
 export async function render({ rerender }) {
   const place = currentPlace();
@@ -18,76 +22,122 @@ export async function render({ rerender }) {
   const list = await exercisesAt(place.id);
   const has = (name) => list.some((e) => sameKey(e.name) === sameKey(name));
   const root = h('div', {});
-  let files = [];
 
-  const pick = (capture) => {
-    const input = h('input', { type: 'file', accept: 'image/*', multiple: !capture, hidden: true });
-    if (capture) input.setAttribute('capture', 'environment');
-    input.addEventListener('change', () => { files = [...input.files].slice(0, 6); if (files.length) scan(); input.remove(); });
-    document.body.append(input);
-    input.click();
+  // 보내던 것 이어 하기 (집밥요리왕 D33·D36과 같음): 아이폰은 앱을 나가면 보내기를 끊으므로 내용을 잠시 보관한다.
+  const savePending = async (files, text) => {
+    try {
+      const copies = await Promise.all(files.map(async (f) => ({ blob: f.size > 150 * 1048576 ? f : new Blob([await f.arrayBuffer()], { type: f.type }), name: f.name || 'file', type: f.type })));
+      await setSetting('pending', { at: Date.now(), place: place.id, text, files: copies });
+      return copies.map((c) => new File([c.blob], c.name, { type: c.type }));
+    } catch (_) { return files; }
+  };
+  const clearPending = () => setSetting('pending', null).catch(() => {});
+  const loadPending = async () => { try { const p = await getSetting('pending', null); return p && p.at && p.place === place.id ? p : null; } catch (_) { return null; } };
+  const pendingFiles = (p) => (p.files || []).map((f) => new File([f.blob], f.name, { type: f.type }));
+
+  const resumeCard = (p) => {
+    const n = (p.files || []).length;
+    const what = p.files?.some((f) => f.type.startsWith('video/')) ? t('add.pendingVideo')
+      : p.files?.some((f) => f.type.startsWith('audio/')) ? t('add.pendingVoice')
+      : n ? t('add.pendingPhotos', { n }) : t('add.pendingText');
+    const time = new Date(p.at).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
+    return h('section', { class: 'card resume' },
+      h('h2', {}, p.result ? t('add.pendingResultTitle') : t('add.pendingTitle')),
+      h('p', { class: 'hint' }, t(p.result ? 'add.pendingResultHint' : 'add.pendingHint', { what, time })),
+      p.result ? h('button', { class: 'btn primary wide', onclick: () => drawResult(p.result) }, t('add.pendingShow'))
+        : h('button', { class: 'btn primary wide', onclick: () => run({ files: pendingFiles(p), text: p.text || '' }) }, t('add.resend')),
+      h('button', { class: 'btn ghost wide', onclick: async () => { await clearPending(); drawMain(); } }, t('add.pendingDiscard')));
   };
 
-  const scan = async () => {
-    const panel = workingPanel({ firstText: t('add.working'), onCancel: drawMain, input: 'photo' });
+  const ask = (files, text, panel, known, onStatus) => analyze({ system: equip.system(place.name, known), instruction: equip.INSTRUCTION, files, text, onStatus, signal: panel.signal });
+
+  const run = async ({ files: picked, text }) => {
+    const isVideo = picked.some((f) => f.type.startsWith('video/'));
+    const isVoice = picked.some((f) => f.type.startsWith('audio/'));
+    const input = isVideo ? 'video' : isVoice ? 'voice' : picked.length ? 'photo' : 'text';
+    const panel = workingPanel({ firstText: t(isVideo ? 'add.workingVideo' : isVoice ? 'add.workingVoice' : 'add.working'), onCancel: async () => { await clearPending(); drawMain(); }, input });
     fill(root, panel.el);
+    const files = await savePending(picked, text);
     try {
       const known = await equipOf(place.id);
-      const out = await analyze({ system: equip.system(place.name, known), instruction: equip.INSTRUCTION, files, onStatus: panel.update, signal: panel.signal });
-      if (!panel.signal.aborted) drawResult(out);
+      let out;
+      if (input === 'photo' && files.length > BATCH) {
+        const groups = [];
+        for (let i = 0; i < files.length; i += BATCH) groups.push(files.slice(i, i + BATCH));
+        let done = 0;
+        const show = () => panel.update('batch', { done, total: groups.length, photos: files.length });
+        show();
+        const results = await Promise.allSettled(groups.map(async (g, i) => {
+          const r = await ask(g, i === 0 ? text : '', panel, known, (kind, info) => (kind === 'switch' || kind === 'lastTry' ? panel.update(kind, info) : show()));
+          done++; show(); return r;
+        }));
+        const ok = results.filter((x) => x.status === 'fulfilled').map((x) => x.value);
+        if (!ok.length) throw results[0].reason;
+        const seen = new Set();
+        out = { items: ok.flatMap((r) => (Array.isArray(r.items) ? r.items : [])).filter((it) => it && !seen.has(sameKey(it.equipment)) && seen.add(sameKey(it.equipment))) };
+      } else {
+        out = await ask(files, text, panel, known, panel.update);
+      }
+      if (panel.signal.aborted) return;
+      const result = normalize(out);
+      await setSetting('pending', { at: Date.now(), place: place.id, result }).catch(() => {});
+      drawResult(result);
     } catch (e) {
-      if (e.kind !== 'cancelled') fill(root, aiErrorBox(e, { retry: scan, retryLabel: t('add.resend'), back: drawMain, backLabel: t('add.back') }));
+      if (e.kind !== 'cancelled') fill(root, aiErrorBox(e, { retry: () => run({ files, text }), retryLabel: t('add.resend'), back: drawMain, backLabel: t('add.back') }));
     } finally { panel.stop(); }
   };
 
-  // 인식 결과: 기구마다 운동 체크 목록. 처음 보는 운동은 미리 체크.
-  const drawResult = (out) => {
-    const items = (Array.isArray(out?.items) ? out.items : []).filter((x) => x && x.equipment).slice(0, 8);
-    if (!items.length) { fill(root, h('div', { class: 'working' }, h('p', { class: 'status error' }, t('add.none')), h('button', { class: 'btn ghost wide', onclick: drawMain }, t('add.back')))); return; }
+  const normalize = (out) => (Array.isArray(out?.items) ? out.items : []).filter((x) => x && x.equipment).slice(0, 12).map((it) => ({
+    equipment: String(it.equipment).slice(0, 40),
+    sure: it.sure === 'low' ? 'low' : it.sure === 'mid' ? 'mid' : 'high',
+    about: String(it.about || ''),
+    exercises: (Array.isArray(it.exercises) ? it.exercises : []).slice(0, 3).map((x) => ({
+      name: String(x.name || '').slice(0, 40), part: PARTS.includes(x.part) ? x.part : '전신',
+      kind: ['w', 'b', 't', 'c'].includes(x.kind) ? x.kind : 'w', incr: +x.incr || '', tip: String(x.tip || '')
+    })).filter((x) => x.name)
+  }));
+
+  // 확인 화면: 기구마다 운동 체크 목록. 처음 보는 운동은 미리 체크.
+  const drawResult = (items) => {
+    if (!items.length) { fill(root, h('div', { class: 'working' }, h('p', { class: 'status error' }, t('add.none')), h('button', { class: 'btn ghost wide', onclick: async () => { await clearPending(); drawMain(); } }, t('add.back')))); return; }
     const picks = [];
-    const box = h('div', {});
     const countBtn = h('button', { class: 'btn primary wide' });
     const upd = () => { const n = picks.filter((p) => p.on).length; countBtn.textContent = t('add.addChecked', { n }); countBtn.disabled = !n; };
-    items.forEach((it) => {
-      const ex = (Array.isArray(it.exercises) ? it.exercises : []).slice(0, 3).map((x) => {
-        const p = { on: !has(x.name), name: String(x.name || '').slice(0, 40), part: PARTS.includes(x.part) ? x.part : '전신', kind: ['w', 'b', 't', 'c'].includes(x.kind) ? x.kind : 'w', incr: +x.incr || '', tip: String(x.tip || ''), have: has(x.name) };
+    const cards = items.map((it) => h('section', { class: 'card' },
+      h('h2', {}, it.equipment, h('span', { class: `conf ${it.sure}` }, t(`add.sure.${it.sure}`))),
+      it.about ? h('p', { class: 'hint' }, it.about) : null,
+      it.exercises.map((x) => {
+        const p = { ...x, have: has(x.name), on: !has(x.name) };
         picks.push(p);
-        return p;
-      });
-      const sure = it.sure === 'low' ? 'low' : it.sure === 'mid' ? 'mid' : 'high';
-      box.append(h('section', { class: 'card' },
-        h('h2', {}, String(it.equipment), h('span', { class: `conf ${sure}` }, t(`add.sure.${sure}`))),
-        it.about ? h('p', { class: 'hint' }, String(it.about)) : null,
-        ex.map((p) => h('label', { class: `pick${p.have ? ' have' : ''}` },
+        return h('label', { class: `pick${p.have ? ' have' : ''}` },
           h('input', { type: 'checkbox', checked: p.on, disabled: p.have, onchange: (e) => { p.on = e.target.checked; upd(); } }),
           h('span', {}, h('strong', {}, p.name), h('small', {}, ` ${p.part} · ${t(`kinds.${p.kind}`)}${p.kind === 'w' && p.incr ? ` · ${p.incr}kg` : ''}`),
             p.have ? h('small', { class: 'ok' }, ` · ${t('workout.recHave')}`) : null,
-            p.tip ? h('span', { class: 'tip' }, p.tip) : null)))));
-    });
+            p.tip ? h('span', { class: 'tip' }, p.tip) : null));
+      })));
     countBtn.onclick = async () => {
       countBtn.disabled = true;
-      await addEquip(place.id, items.map((x) => String(x.equipment).slice(0, 40)));
+      await addEquip(place.id, items.map((x) => x.equipment));
       const chosen = picks.filter((p) => p.on);
       for (const p of chosen) await addExercise(place.id, p);
+      await clearPending();
       toast(t('add.addedN', { n: chosen.length }));
       location.hash = '#workout';
     };
     upd();
-    fill(root, h('p', { class: 'intro' }, t('add.found', { n: items.length })), box, countBtn,
-      h('button', { class: 'btn ghost wide', onclick: drawMain }, t('add.back')));
+    fill(root, h('p', { class: 'intro' }, t('add.found', { n: items.length })), cards, countBtn,
+      h('button', { class: 'btn ghost wide', onclick: async () => { await clearPending(); drawMain(); } }, t('add.back')));
+    window.scrollTo(0, 0);
   };
 
-  const drawMain = () => {
+  const drawMain = async () => {
+    const p = await loadPending();
     const seed = (SEED[place.id] || []).filter((n) => !has(n));
     fill(root,
       placeTabs(rerender),
-      h('p', { class: 'intro' }, t('add.intro', { place: place.name })),
-      h('section', { class: 'card' },
-        h('h2', {}, t('add.photoTitle')),
-        h('p', { class: 'hint' }, t('add.photoHint')),
-        h('div', { class: 'grid2' },
-          h('button', { class: 'big-tile hero-sm', onclick: () => pick(true) }, icon('camera', 28, 'ic'), h('div', { class: 't' }, t('add.camera'))),
-          h('button', { class: 'big-tile', onclick: () => pick(false) }, icon('album', 28, 'ic'), h('div', { class: 't' }, t('add.album'))))),
+      p ? resumeCard(p) : null,
+      captureBox({ title: t('add.captureTitle'), hint: t('add.captureHint'), onSubmit: run }),
+      h('details', { class: 'tips' }, h('summary', {}, t('add.tipsTitle')), h('p', { class: 'hint' }, t('add.tips'))),
       h('section', { class: 'card' },
         h('h2', {}, t('add.seedTitle')),
         seed.length ? [

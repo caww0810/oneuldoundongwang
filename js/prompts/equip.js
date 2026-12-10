@@ -1,9 +1,10 @@
 // 기구 사진 인식 AI 지시문. 고칠 때마다 VERSION을 올린다.
-export const VERSION = 'equip-1';
+export const VERSION = 'equip-2';
 
 export function system(placeName, known = []) {
-  return `You are a personal trainer helping someone keep a workout log. The photos show exercise equipment at the place "${placeName}".
-Identify every distinct piece of exercise equipment in the photos (machines, racks, benches, barbells, dumbbells, kettlebells, cable stations, treadmills, bikes, mats, bands, pull-up bars...). If the same equipment appears in several photos, list it once.${known.length ? `
+  return `You are a personal trainer helping someone keep a workout log. You receive a video of exercise equipment with the person's spoken explanation, photos, a voice recording, and/or a text note, all about the place "${placeName}".
+The person's spoken words and text are the most reliable source: include EVERY piece of equipment they name, and use their weights/ranges (e.g. "덤벨 2kg부터 20kg까지").
+Identify every distinct piece of exercise equipment (machines, racks, benches, barbells, dumbbells, kettlebells, cable stations, treadmills, bikes, mats, bands, pull-up bars...). If the same equipment appears more than once, list it once.${known.length ? `
 Equipment ALREADY REGISTERED at this place: ${known.join(', ')}. If you see one of these, use exactly that registered name.` : ''}
 For each piece of equipment, choose up to 3 representative exercises a regular gym-goer would do on it.
 Fields:
@@ -19,4 +20,4 @@ If there is no exercise equipment at all, return {"items":[]}.
 Return JSON only: {"items":[{"equipment":"","sure":"high","about":"","exercises":[{"name":"","part":"상체","kind":"w","incr":5,"tip":""}]}]}`;
 }
 
-export const INSTRUCTION = 'Identify the equipment in these photos and answer in the JSON format above.';
+export const INSTRUCTION = 'Identify the exercise equipment and answer in the JSON format above.';

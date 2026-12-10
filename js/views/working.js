@@ -1,7 +1,7 @@
 // AI 작업 중 화면: 지금 어느 단계인지, 몇 초 지났는지 보여 주고, 취소할 수 있게 한다.
 import { h } from '../ui.js';
 import { t } from '../i18n/index.js';
-import { keepScreenOn } from '../wake.js';
+import { keepScreenOn } from '../recorder.js';
 
 // input: 'video' | 'photo' | 'voice' | 'text' — 오래 걸릴 때 안내를 입력 종류에 맞게 고른다.
 export function workingPanel({ firstText, onCancel, input = 'text' }) {
