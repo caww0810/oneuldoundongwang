@@ -136,7 +136,8 @@ export async function render({ rerender }) {
           h('span', { class: `conf ${p.sure}` }, t(`add.sure.${p.sure}`)),
           p.have ? h('small', { class: 'ok' }, ` · ${t('gear.have')}`) : null,
           p.brand || p.model ? (p.name ? h('span', { class: 'tip' }, p.name) : null) : null,
-          p.about ? h('span', { class: 'tip' }, p.about) : null)))),
+          p.about ? h('span', { class: 'tip' }, p.about) : null,
+          p.cat ? h('span', { class: 'tip' }, `${p.cat}: ${t(`gear.catInfo.${SHOE_CATS.indexOf(p.cat)}`)}`) : null)))),
       countBtn,
       h('button', { class: 'btn ghost wide', onclick: async () => { await clearPending(); drawMain(); } }, t('add.back')));
     window.scrollTo(0, 0);

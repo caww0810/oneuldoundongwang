@@ -26,6 +26,7 @@ export function gearBox() {
     };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
     fill(box,
+      list.some((x) => x.type === 'shoe') ? catGuide() : null,
       list.length ? GEAR_TYPES.map((ty) => {
         const xs = list.filter((x) => x.type === ty).sort((a, b) => (a.retired - b.retired) || (a.added - b.added));
         return xs.length ? h('div', { class: 'gear-grp' }, h('p', { class: 'field-label' }, t(`gear.type.${ty}`)), xs.map((x) => row(x, km[x.id]))) : null;
@@ -35,6 +36,10 @@ export function gearBox() {
       recBox);
     drawRec();
   };
+
+  // 러닝화 용도 설명 (D14 보완)
+  const catGuide = () => h('details', { class: 'tips' }, h('summary', {}, t('gear.catTitle')),
+    h('ul', { class: 'how' }, SHOE_CATS.map((c, i) => h('li', {}, h('strong', {}, c), ` ${t(`gear.catInfo.${i}`)}`))));
 
   // 장비 한 줄: 이름 · 종류 · (신발) 달린 거리 · 고치기 · ×
   const row = (x, km) => {
@@ -50,12 +55,13 @@ export function gearBox() {
     const edit = () => {
       const v = { ...x };
       const inp = (k, ph) => h('input', { class: 'input', value: v[k] || '', placeholder: ph, oninput: (e) => { v[k] = e.target.value; } });
-      const sel = (k, opts) => h('select', { class: 'input', onchange: (e) => { v[k] = e.target.value; } }, h('option', { value: '' }, '—'), opts.map((o) => h('option', { value: o, selected: o === v[k] }, o)));
+      const catHint = h('p', { class: 'hint' }, v.cat ? t(`gear.catInfo.${SHOE_CATS.indexOf(v.cat)}`) : '');
+      const sel = (k, opts) => h('select', { class: 'input', onchange: (e) => { v[k] = e.target.value; if (k === 'cat') catHint.textContent = v.cat ? t(`gear.catInfo.${SHOE_CATS.indexOf(v.cat)}`) : ''; } }, h('option', { value: '' }, '—'), opts.map((o) => h('option', { value: o, selected: o === v[k] }, o)));
       const kmIn = h('input', { class: 'input', type: 'number', inputmode: 'decimal', value: km || 0 });
       fill(el, h('div', { class: 'eq-edit' },
         h('div', { class: 'two' }, h('label', { class: 'fld' }, h('span', { class: 'field-label' }, t('gear.brand')), inp('brand', 'Nike')), h('label', { class: 'fld' }, h('span', { class: 'field-label' }, t('gear.model')), inp('model', 'Pegasus 41'))),
         h('label', { class: 'fld' }, h('span', { class: 'field-label' }, t('gear.name')), inp('name', t('gear.ph'))),
-        x.type === 'shoe' ? h('label', { class: 'fld' }, h('span', { class: 'field-label' }, t('gear.cat')), sel('cat', SHOE_CATS)) : h('label', { class: 'fld' }, h('span', { class: 'field-label' }, t('gear.season')), sel('season', SEASONS)),
+        x.type === 'shoe' ? h('label', { class: 'fld' }, h('span', { class: 'field-label' }, t('gear.cat')), sel('cat', SHOE_CATS), catHint) : h('label', { class: 'fld' }, h('span', { class: 'field-label' }, t('gear.season')), sel('season', SEASONS)),
         x.type === 'shoe' ? h('label', { class: 'fld' }, h('span', { class: 'field-label' }, t('gear.kmNow')), kmIn) : null,
         h('div', { class: 'row' },
           h('button', { class: 'btn primary', onclick: async () => {
