@@ -23,10 +23,23 @@ export function linkedEquip(ex, g) {
   const name = sameKey(ex.name);
   return list.find((eq) => { const w = sameKey(headWord(eq)); return w.length >= 2 && name.includes(w); }) || null;
 }
+// 기구 이름 괄호 속 무게: "덤벨 (4kg, 6kg)" → [4, 6], "케틀벨 (10kg)" → [10].
+// "덤벨 (2~20kg)"처럼 범위면 사이 무게를 알 수 없으므로 null (D11)
+export function weightsFromName(name) {
+  const m = String(name || '').match(/\(([^)]*)\)/);
+  if (!m || /[~∼〜]|부터|까지/.test(m[1]) || /\d\s*-\s*\d/.test(m[1])) return null;
+  const nums = [...m[1].matchAll(/(\d+(?:\.\d+)?)\s*(?:kg|킬로)?/gi)].map((x) => parseFloat(x[1])).filter((x) => x > 0);
+  return /kg|킬로/i.test(m[1]) && nums.length ? [...new Set(nums)].sort((a, b) => a - b) : null;
+}
+// 기구의 가진 무게: 직접 적은 것이 먼저, 없으면 이름 괄호 속 무게
+export function equipWeights(pid, eq, g) {
+  const w = ((g.weights || {})[pid] || {})[eq];
+  return Array.isArray(w) && w.length ? [...w].sort((a, b) => a - b) : weightsFromName(eq);
+}
 // 그 기구의 가진 무게 (작은 것부터). 없으면 null
 export function stepsOf(ex, g) {
   const eq = linkedEquip(ex, g);
-  const w = eq && ((g.weights || {})[ex.place] || {})[eq];
+  const w = eq && equipWeights(ex.place, eq, g);
   return Array.isArray(w) && w.length ? [...w].sort((a, b) => a - b) : null;
 }
 export async function setWeights(pid, eq, list) {

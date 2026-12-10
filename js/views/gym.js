@@ -2,7 +2,7 @@
 import { h, fill, section, toast } from '../ui.js';
 import { t } from '../i18n/index.js';
 import { PLACES } from '../defaults.js';
-import { gymSettings, saveGym, exercisesAt, movePlace, undoMove, parseWeights } from '../exercises.js';
+import { gymSettings, saveGym, exercisesAt, movePlace, undoMove, parseWeights, equipWeights, weightsFromName } from '../exercises.js';
 
 export async function render({ rerender } = {}) {
   const g = await gymSettings();
@@ -29,11 +29,12 @@ export async function render({ rerender } = {}) {
 
   // 기구 한 줄: 이름 · 가진 무게(누르면 적기) · ×
   const equipRow = (p, v, i, list) => {
-    const w = ((g.weights || {})[p.id] || {})[v] || [];
+    const w = equipWeights(p.id, v, g) || [];
+    const fromName = !(((g.weights || {})[p.id] || {})[v] || []).length && !!weightsFromName(v);
     const row = h('div', { class: 'eq-row' });
     const show = () => fill(row,
       h('div', { class: 'eq-main' }, h('strong', {}, v),
-        h('button', { class: 'eq-w', onclick: edit }, w.length ? `${t('gym.weights')} ${w.join('·')}kg` : t('gym.weightsNone'))),
+        fromName ? null : h('button', { class: 'eq-w', onclick: edit }, w.length ? `${t('gym.weights')} ${w.join('·')}kg · ${t('gym.weightsEdit')}` : t('gym.weightsNone'))),
       h('button', { class: 'chip-x', 'aria-label': v, onclick: async () => { g.equip = { ...g.equip, [p.id]: list.filter((_, j) => j !== i) }; await saveGym(g); drawEquip(); } }, '×'));
     const edit = () => {
       const input = h('input', { class: 'input', inputmode: 'decimal', value: w.join(', '), placeholder: t('gym.weightsPh') });

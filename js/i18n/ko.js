@@ -194,8 +194,9 @@ export default {
     weights: '가진 무게',
     weightsNone: '가진 무게 정하기',
     weightsPh: '예: 2, 4, 6, 8, 10, 12.5, 15, 20',
-    weightsHint: '덤벨·케틀벨·원판처럼 무게가 정해진 기구는 가진 무게를 적어 주세요. 그러면 목표 무게가 이 목록을 따라 올라가요.',
+    weightsHint: '가진 무게를 적어 주세요. 이름 괄호에 "덤벨 (4kg, 6kg)"처럼 무게가 있으면 그걸 그대로 써서 따로 적지 않아도 돼요.',
     weightsSave: '저장',
+    weightsEdit: '바꾸기',
     goalTitle: '새 운동 기본 목표',
     goalHint: '무게 운동을 새로 넣을 때 이 값으로 시작해요. 운동마다 고치기에서 따로 바꿀 수 있어요.',
     goalSaved: '기본 목표를 저장했어요'
