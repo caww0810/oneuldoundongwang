@@ -1,8 +1,9 @@
 // 내 운동 장소: 장소별 기구 목록(사진 인식이 여기에 쌓음, 직접 더하고 빼기) + 새 운동 기본 목표.
 import { h, fill, section, toast } from '../ui.js';
 import { t } from '../i18n/index.js';
+import { sameKey } from '../names.js';
 import { PLACES } from '../defaults.js';
-import { gymSettings, saveGym, exercisesAt, movePlace, undoMove, parseWeights, equipWeights, weightsFromName } from '../exercises.js';
+import { gymSettings, saveGym, exercisesAt, movePlace, undoMove, parseWeights, equipWeights, splitEquip } from '../exercises.js';
 
 export async function render({ rerender } = {}) {
   const g = await gymSettings();
@@ -14,7 +15,9 @@ export async function render({ rerender } = {}) {
     const input = h('input', { class: 'input', placeholder: t('gym.equipPh'), enterkeyhint: 'done' });
     const add = async () => {
       const v = input.value.trim(); if (!v) return;
-      if (!list.includes(v)) g.equip = { ...g.equip, [p.id]: [...list, v] };
+      const out = [...list];
+      for (const x of splitEquip(v)) if (!out.some((y) => sameKey(y) === sameKey(x))) out.push(x);
+      g.equip = { ...g.equip, [p.id]: out };
       await saveGym(g); drawEquip();
       equipBox.querySelector(`[data-p="${p.id}"] input`)?.focus();
     };
@@ -30,7 +33,7 @@ export async function render({ rerender } = {}) {
   // 기구 한 줄: 이름 · 가진 무게(누르면 적기) · ×
   const equipRow = (p, v, i, list) => {
     const w = equipWeights(p.id, v, g) || [];
-    const fromName = !(((g.weights || {})[p.id] || {})[v] || []).length && !!weightsFromName(v);
+    const fromName = w.length > 0; // 무게가 이름에 있으면("덤벨 4kg") 따로 적을 것 없음
     const row = h('div', { class: 'eq-row' });
     const show = () => fill(row,
       h('div', { class: 'eq-main' }, h('strong', {}, v),
@@ -38,7 +41,15 @@ export async function render({ rerender } = {}) {
       h('button', { class: 'chip-x', 'aria-label': v, onclick: async () => { g.equip = { ...g.equip, [p.id]: list.filter((_, j) => j !== i) }; await saveGym(g); drawEquip(); } }, '×'));
     const edit = () => {
       const input = h('input', { class: 'input', inputmode: 'decimal', value: w.join(', '), placeholder: t('gym.weightsPh') });
-      const save = async () => { g.weights = { ...(g.weights || {}), [p.id]: { ...((g.weights || {})[p.id] || {}), [v]: parseWeights(input.value) } }; await saveGym(g); drawEquip(); };
+      // 적은 무게마다 기구를 하나씩 만든다: "덤벨" + 4, 6 → "덤벨 4kg", "덤벨 6kg" (D12)
+      const save = async () => {
+        const parts = splitEquip(v, parseWeights(input.value));
+        const cur = (g.equip || {})[p.id] || [];
+        const out = [];
+        for (const x of cur.flatMap((y) => (y === v ? parts : [y]))) if (!out.some((z) => sameKey(z) === sameKey(x))) out.push(x);
+        g.equip = { ...g.equip, [p.id]: out };
+        await saveGym(g); drawEquip();
+      };
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
       fill(row, h('div', { class: 'eq-edit' }, h('strong', {}, v), h('p', { class: 'hint' }, t('gym.weightsHint')),
         h('div', { class: 'row' }, input, h('button', { class: 'btn primary', onclick: save }, t('gym.weightsSave')))));

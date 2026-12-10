@@ -13,13 +13,18 @@ export const currentPlace = () => PLACES.find((p) => p.id === place) || PLACES[0
 export async function loadPlace() { place = (await getSetting('place', { id: PLACES[0].id })).id; }
 export async function switchPlace(id) { place = id; await setSetting('place', { id }); }
 
-export async function gymSettings() { return getSetting('gym', { ...DEFAULT_GOAL, equip: {}, weights: {} }); }
+export async function gymSettings() {
+  const g = await getSetting('gym', { ...DEFAULT_GOAL, equip: {}, weights: {} });
+  if (splitStored(g)) await setSetting('gym', g); // 예전에 "덤벨 (4kg, 6kg)"처럼 묶어 적은 것을 나눠 저장 (D12)
+  return g;
+}
 
 // 운동이 쓰는 기구: 고치기에서 고른 것(ex.equip), 없으면 이름으로 찾기 ("덤벨 숄더프레스" → "덤벨 (2~20kg)")
 const headWord = (s) => String(s || '').replace(/\([^)]*\)/g, ' ').trim().split(/\s+/)[0] || '';
 export function linkedEquip(ex, g) {
   const list = (g.equip || {})[ex.place] || [];
   if (ex.equip && list.includes(ex.equip)) return ex.equip;
+  if (ex.equip) { const b = sameKey(baseName(ex.equip)); const f = b && list.find((eq) => sameKey(baseName(eq)) === b); if (f) return f; }
   const name = sameKey(ex.name);
   return list.find((eq) => { const w = sameKey(headWord(eq)); return w.length >= 2 && name.includes(w); }) || null;
 }
@@ -31,16 +36,51 @@ export function weightsFromName(name) {
   const nums = [...m[1].matchAll(/(\d+(?:\.\d+)?)\s*(?:kg|킬로)?/gi)].map((x) => parseFloat(x[1])).filter((x) => x > 0);
   return /kg|킬로/i.test(m[1]) && nums.length ? [...new Set(nums)].sort((a, b) => a - b) : null;
 }
-// 기구의 가진 무게: 직접 적은 것이 먼저, 없으면 이름 괄호 속 무게
+// 기구 하나에 무게 하나 (D12): "덤벨 4kg" → 4. 이름 끝의 무게만 본다 (괄호 밖)
+const KG = /(\d+(?:\.\d+)?)\s*(?:kg|킬로)\s*$/i;
+export function oneWeight(name) {
+  const m = String(name || '').replace(/\([^)]*\)/g, ' ').trim().match(KG);
+  return m ? parseFloat(m[1]) : null;
+}
+// 무게를 뺀 기구 이름: "덤벨 4kg" → "덤벨", "덤벨 (4kg, 6kg)" → "덤벨"
+export const baseName = (name) => String(name || '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim().replace(KG, '').trim();
+// 여러 무게를 한 줄에 적은 기구를 무게별로 나누기: ("덤벨 (4kg, 6kg)") → ["덤벨 4kg", "덤벨 6kg"]
+// 범위만 적힌 "덤벨 (2~20kg)"은 사이 무게를 모르므로 그대로 둔다
+export function splitEquip(name, weights) {
+  const n = String(name || '').trim();
+  if (!n || oneWeight(n) != null) return n ? [n] : [];
+  const w = (Array.isArray(weights) && weights.length ? weights : weightsFromName(n)) || [];
+  const base = baseName(n);
+  return w.length && base ? [...new Set(w.map(Number))].filter((x) => x > 0).sort((a, b) => a - b).map((x) => `${base} ${x}kg`) : [n];
+}
+function splitStored(g) {
+  let changed = false;
+  for (const pid of Object.keys(g.equip || {})) {
+    const out = [];
+    for (const n of g.equip[pid] || []) {
+      const uw = ((g.weights || {})[pid] || {})[n];
+      const parts = splitEquip(n, uw);
+      if (parts.length !== 1 || parts[0] !== n) { changed = true; if (uw) delete g.weights[pid][n]; }
+      for (const x of parts) if (!out.some((y) => sameKey(y) === sameKey(x))) out.push(x);
+    }
+    g.equip[pid] = out;
+  }
+  return changed;
+}
+// 기구의 무게: 이름 끝 무게("덤벨 4kg"), 없으면 직접 적은 것, 없으면 괄호 속 무게
 export function equipWeights(pid, eq, g) {
+  const one = oneWeight(eq);
+  if (one != null) return [one];
   const w = ((g.weights || {})[pid] || {})[eq];
   return Array.isArray(w) && w.length ? [...w].sort((a, b) => a - b) : weightsFromName(eq);
 }
-// 그 기구의 가진 무게 (작은 것부터). 없으면 null
+// 운동이 쓸 수 있는 무게 (작은 것부터): 이름이 같은 기구("덤벨 4kg", "덤벨 6kg")를 모두 모은다. 없으면 null
 export function stepsOf(ex, g) {
   const eq = linkedEquip(ex, g);
-  const w = eq && equipWeights(ex.place, eq, g);
-  return Array.isArray(w) && w.length ? [...w].sort((a, b) => a - b) : null;
+  if (!eq) return null;
+  const b = sameKey(baseName(eq));
+  const all = ((g.equip || {})[ex.place] || []).filter((x) => x === eq || (b && sameKey(baseName(x)) === b)).flatMap((x) => equipWeights(ex.place, x, g) || []);
+  return all.length ? [...new Set(all)].sort((a, b) => a - b) : null;
 }
 export async function setWeights(pid, eq, list) {
   const g = await gymSettings();
@@ -53,7 +93,7 @@ export async function equipOf(pid) { return ((await gymSettings()).equip || {})[
 export async function addEquip(pid, names) {
   const g = await gymSettings();
   const list = g.equip[pid] || [];
-  for (const n of names) if (n && !list.some((x) => sameKey(x) === sameKey(n))) list.push(n);
+  for (const n of names.flatMap((x) => splitEquip(x))) if (n && !list.some((x) => sameKey(x) === sameKey(n))) list.push(n);
   g.equip = { ...g.equip, [pid]: list };
   await saveGym(g);
 }

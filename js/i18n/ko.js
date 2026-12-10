@@ -194,7 +194,7 @@ export default {
     weights: '가진 무게',
     weightsNone: '가진 무게 정하기',
     weightsPh: '예: 2, 4, 6, 8, 10, 12.5, 15, 20',
-    weightsHint: '가진 무게를 적어 주세요. 이름 괄호에 "덤벨 (4kg, 6kg)"처럼 무게가 있으면 그걸 그대로 써서 따로 적지 않아도 돼요.',
+    weightsHint: '가진 무게를 적어 주세요. 무게마다 "덤벨 4kg", "덤벨 6kg"처럼 따로 나눠 적어 두고, 운동할 때는 같은 이름끼리 묶어서 다음 무게로 올려요.',
     weightsSave: '저장',
     weightsEdit: '바꾸기',
     goalTitle: '새 운동 기본 목표',

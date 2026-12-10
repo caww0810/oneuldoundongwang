@@ -6,7 +6,7 @@ import { PARTS, SEED } from '../defaults.js';
 import { placeTabs } from './places.js';
 import { exerciseForm } from './exform.js';
 import { captureBox } from './capture.js';
-import { currentPlace, exercisesAt, addExercise, gymSettings, equipOf, addEquip, catalogOf, setWeights } from '../exercises.js';
+import { currentPlace, exercisesAt, addExercise, gymSettings, equipOf, addEquip, catalogOf, splitEquip } from '../exercises.js';
 import { videoLink } from './workout.js';
 import { getSetting, setSetting } from '../store.js';
 import { sameKey } from '../names.js';
@@ -121,9 +121,8 @@ export async function render({ rerender }) {
       })));
     countBtn.onclick = async () => {
       countBtn.disabled = true;
-      await addEquip(place.id, items.map((x) => x.equipment));
+      await addEquip(place.id, items.flatMap((x) => splitEquip(x.equipment, x.weights)));
       const g = await gymSettings();
-      for (const it of items) if (it.weights.length && !((g.weights || {})[place.id] || {})[it.equipment]) await setWeights(place.id, it.equipment, [...new Set(it.weights)].sort((a, b) => a - b));
       const chosen = picks.filter((p) => p.on);
       for (const p of chosen) await addExercise(place.id, p);
       await clearPending();
